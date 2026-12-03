@@ -1,7 +1,7 @@
 // Service Worker - Mầm Non Sương Mai PWA (Root Scope: /)
 // Tối ưu hóa toàn diện hiệu năng tải trang với chiến lược Stale-While-Revalidate
-const CACHE_NAME = 'suongmai-pwa-v32';
-const DATA_CACHE_NAME = 'suongmai-data-v3';
+const CACHE_NAME = 'suongmai-pwa-v33';
+const DATA_CACHE_NAME = 'suongmai-data-v4';
 const CURRENT_CACHES = [CACHE_NAME, DATA_CACHE_NAME];
 
 const ASSETS_TO_CACHE = [
@@ -22,6 +22,20 @@ const ASSETS_TO_CACHE = [
   '/sounds/acb-zalo-ting.mp3',
   '/sounds/notification.mp3'
 ];
+
+// Helper: Network-First Strategy (tươi mới tuyệt đối khi online, chỉ dùng cache khi mất mạng)
+function networkFirst(request, cacheName) {
+  return caches.open(cacheName).then((cache) => {
+    return fetch(request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          cache.put(request, networkResponse.clone());
+        }
+        return networkResponse;
+      })
+      .catch(() => cache.match(request));
+  });
+}
 
 // Helper: Stale-While-Revalidate (SWR) Caching Strategy
 function staleWhileRevalidate(request, cacheName) {
@@ -151,16 +165,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Danh sách thông báo & dữ liệu PWA an toàn: Stale-While-Revalidate
+  // 3a. Dữ liệu vận hành nhạy cảm về trạng thái (Điểm danh, Đơn xin nghỉ, Báo bếp, Lớp phụ trách): Network-First
+  // Đảm bảo đơn đã duyệt không bao giờ bị phục hồi từ bộ nhớ đệm cũ khi có mạng, đồng thời vẫn hỗ trợ xem offline
+  if (
+    url.pathname === '/api/teacher/classes' ||
+    url.pathname === '/api/teacher/attendance' ||
+    url.pathname === '/api/teacher/attendance/kitchen-report' ||
+    url.pathname === '/api/absences'
+  ) {
+    event.respondWith(networkFirst(event.request, DATA_CACHE_NAME));
+    return;
+  }
+
+  // 3b. Danh sách thông báo & dữ liệu PWA ít biến động: Stale-While-Revalidate
   // Hiển thị ngay lập tức từ bộ nhớ đệm (0ms), đồng thời cập nhật dữ liệu mới ngầm
   if (
     url.pathname === '/api/announcements' ||
     url.pathname === '/api/pwa/announcements' ||
     url.pathname === '/api/notifications' ||
-    url.pathname === '/api/teacher/classes' ||
-    url.pathname === '/api/teacher/attendance' ||
-    url.pathname === '/api/teacher/attendance/kitchen-report' ||
-    url.pathname === '/api/absences' ||
     url.pathname === '/api/admin/menu' ||
     url.pathname === '/api/daily-activities' ||
     url.pathname === '/api/parent/pickups' ||

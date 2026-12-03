@@ -25,6 +25,34 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const PENDING_ABSENCE_STATUSES = ['SUBMITTED_VALID', 'SUBMITTED_LATE'] as const;
+
+function isValidIsoDate(val: string | null | undefined): val is string {
+  return Boolean(val && ISO_DATE_REGEX.test(val.trim()));
+}
+
+function expandCoveredDates(startDate: string, endDate: string, maxDays = 31): string[] {
+  if (!isValidIsoDate(startDate)) return [];
+  const effectiveEnd = isValidIsoDate(endDate) && endDate >= startDate ? endDate : startDate;
+
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ey, em, ed] = effectiveEnd.split('-').map(Number);
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  if (Number.isNaN(startUtc) || Number.isNaN(endUtc)) return [startDate];
+
+  const dates: string[] = [];
+  const dayMs = 24 * 60 * 60 * 1000;
+  for (let cur = startUtc; cur <= endUtc && dates.length < maxDays; cur += dayMs) {
+    const dt = new Date(cur);
+    const yyyy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getUTCDate()).padStart(2, '0');
+    dates.push(`${yyyy}-${mm}-${dd}`);
+  }
+  return dates;
+}
 
 function getVietnamClockInfo(): { todayStr: string; minutesSinceMidnight: number; timeStr: string } {
   const now = new Date();
@@ -87,12 +115,23 @@ export async function GET(request: Request) {
     const { ctx } = auth;
 
     const { searchParams } = new URL(request.url);
-    const rawClassId = searchParams.get('class_id') || '';
+    const rawClassId = (searchParams.get('class_id') || '').trim();
     const requestedClassId = rawClassId ? DEFAULT_SLUG_TO_UUID[rawClassId] || rawClassId : '';
-    const requestedStudentId = searchParams.get('student_id') || '';
-    const statusFilter = searchParams.get('status') || '';
+    const requestedStudentId = (searchParams.get('student_id') || '').trim();
+    const statusFilter = (searchParams.get('status') || '').trim().toUpperCase();
+    const statusGroup = (searchParams.get('status_group') || '').trim().toUpperCase();
+    const pendingOnly =
+      searchParams.get('pending_only') === '1' ||
+      searchParams.get('pending_only') === 'true' ||
+      statusGroup === 'PENDING' ||
+      statusFilter === 'PENDING';
+    const rawDateFilter = (searchParams.get('date') || '').trim();
+    const dateFilter = isValidIsoDate(rawDateFilter) ? rawDateFilter : '';
 
     let scopedStudentIds: string[] | null = null;
+    const requestedClassAliases = requestedClassId
+      ? new Set(expandClassIdAliases(requestedClassId))
+      : null;
 
     if (ctx.activeRole === 'PARENT') {
       if (requestedStudentId) {
@@ -105,7 +144,13 @@ export async function GET(request: Request) {
 
       if (scopedStudentIds.length === 0) {
         return NextResponse.json(
-          { success: true, absences: [], active_role: ctx.activeRole },
+          {
+            success: true,
+            class_id: requestedClassId || null,
+            date: dateFilter || null,
+            absences: [],
+            active_role: ctx.activeRole,
+          },
           { headers: NO_CACHE_HEADERS }
         );
       }
@@ -119,7 +164,13 @@ export async function GET(request: Request) {
 
       if (targetClassIds.length === 0) {
         return NextResponse.json(
-          { success: true, absences: [], active_role: ctx.activeRole },
+          {
+            success: true,
+            class_id: requestedClassId || null,
+            date: dateFilter || null,
+            absences: [],
+            active_role: ctx.activeRole,
+          },
           { headers: NO_CACHE_HEADERS }
         );
       }
@@ -151,7 +202,13 @@ export async function GET(request: Request) {
 
       if (scopedStudentIds.length === 0) {
         return NextResponse.json(
-          { success: true, absences: [], active_role: ctx.activeRole },
+          {
+            success: true,
+            class_id: requestedClassId || null,
+            date: dateFilter || null,
+            absences: [],
+            active_role: ctx.activeRole,
+          },
           { headers: NO_CACHE_HEADERS }
         );
       }
@@ -159,13 +216,27 @@ export async function GET(request: Request) {
       if (requestedStudentId) {
         scopedStudentIds = [requestedStudentId];
       } else if (requestedClassId) {
-        const { data: classStudents } = await executeWithContextFallback(ctx, async (sb) =>
-          await sb.from('students').select('id').in('class_id', expandClassIdAliases(requestedClassId))
+        const { data: classStudents, error: adminCsErr } = await executeWithContextFallback(
+          ctx,
+          async (sb) =>
+            await sb.from('students').select('id').in('class_id', expandClassIdAliases(requestedClassId))
         );
+        if (adminCsErr) {
+          return NextResponse.json(
+            { success: false, error: adminCsErr.message, absences: [] },
+            { status: isAuthOrRlsError(adminCsErr) ? 403 : 500, headers: NO_CACHE_HEADERS }
+          );
+        }
         scopedStudentIds = (classStudents || []).map((s: any) => s.id);
         if (scopedStudentIds.length === 0) {
           return NextResponse.json(
-            { success: true, absences: [], active_role: ctx.activeRole },
+            {
+              success: true,
+              class_id: requestedClassId,
+              date: dateFilter || null,
+              absences: [],
+              active_role: ctx.activeRole,
+            },
             { headers: NO_CACHE_HEADERS }
           );
         }
@@ -182,8 +253,13 @@ export async function GET(request: Request) {
       if (scopedStudentIds && scopedStudentIds.length > 0) {
         q = q.in('student_id', scopedStudentIds);
       }
-      if (statusFilter) {
+      if (pendingOnly) {
+        q = q.in('status', [...PENDING_ABSENCE_STATUSES]);
+      } else if (statusFilter) {
         q = q.eq('status', statusFilter);
+      }
+      if (dateFilter) {
+        q = q.lte('start_date', dateFilter).gte('end_date', dateFilter);
       }
       return await q;
     });
@@ -210,12 +286,27 @@ export async function GET(request: Request) {
       });
     }
 
-    const absences = rows.map((r: any) => mapAbsenceRow(r, ctx.linkedStudentIds, submitterMap));
+    // Defense-in-depth class isolation guard on mapped rows
+    const absences = rows
+      .map((r: any) => mapAbsenceRow(r, ctx.linkedStudentIds, submitterMap))
+      .filter((abs) => {
+        if (requestedClassAliases && (!abs.class_id || !requestedClassAliases.has(abs.class_id))) {
+          return false;
+        }
+        if (ctx.activeRole === 'TEACHER') {
+          if (!abs.class_id || !ctx.assignedClassIds.includes(abs.class_id)) {
+            return false;
+          }
+        }
+        return true;
+      });
 
     return NextResponse.json(
       {
         success: true,
         active_role: ctx.activeRole,
+        class_id: requestedClassId || null,
+        date: dateFilter || null,
         absences,
       },
       { headers: NO_CACHE_HEADERS }
@@ -237,8 +328,11 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}));
     const studentId = String(body.student_id || '').trim();
-    const startDate = String(body.start_date || getTodayVietnamDate()).trim();
-    const endDate = String(body.end_date || startDate).trim();
+    const rawStartDate = String(body.start_date || getTodayVietnamDate()).trim();
+    const startDate = isValidIsoDate(rawStartDate) ? rawStartDate : getTodayVietnamDate();
+    const rawEndDate = String(body.end_date || startDate).trim();
+    const endDate =
+      isValidIsoDate(rawEndDate) && rawEndDate >= startDate ? rawEndDate : startDate;
     const reason = String(body.reason || '').trim();
 
     if (!studentId || !reason) {
@@ -421,6 +515,84 @@ export async function PATCH(request: Request) {
       );
     }
 
+    // 3. When APPROVED, non-destructively sync covered date(s) to attendance_records as ABSENT_EXCUSED
+    // (REJECTED does NOT set ABSENT_EXCUSED — it only removes from the pending queue.)
+    let syncedAttendanceDates: string[] = [];
+    let attendanceSyncWarning: string | null = null;
+
+    if (nextStatus === 'APPROVED' && updated.student_id) {
+      try {
+        const coveredDates = expandCoveredDates(updated.start_date, updated.end_date, 31);
+        if (coveredDates.length > 0) {
+          const { todayStr } = getVietnamClockInfo();
+          const { data: existingAttRows } = await executeWithContextFallback(ctx, async (sb) =>
+            await sb
+              .from('attendance_records')
+              .select('student_id, date, status, checked_in_at, checked_out_at')
+              .eq('student_id', updated.student_id)
+              .in('date', coveredDates)
+          );
+
+          const existingByDate = new Map<string, any>();
+          (existingAttRows || []).forEach((row: any) => {
+            if (row?.date) existingByDate.set(row.date, row);
+          });
+
+          const nowIso = new Date().toISOString();
+          const noteText = updated.reason
+            ? `Nghỉ có phép: ${String(updated.reason).trim()}`
+            : 'Nghỉ có phép (Đã duyệt đơn)';
+          const recorderId = UUID_REGEX.test(String(ctx.profileId || ''))
+            ? ctx.profileId
+            : null;
+
+          const upsertRows: Array<Record<string, any>> = [];
+          for (const d of coveredDates) {
+            const existingAtt = existingByDate.get(d);
+            // Non-destructive safety guards:
+            // - Never overwrite a record where the student was already checked out.
+            // - Never overwrite historical past-date PRESENT/PRESENT_LATE records.
+            if (existingAtt?.checked_out_at) continue;
+            if (
+              d < todayStr &&
+              (existingAtt?.status === 'PRESENT' || existingAtt?.status === 'PRESENT_LATE')
+            ) {
+              continue;
+            }
+
+            const rowPayload: Record<string, any> = {
+              student_id: updated.student_id,
+              date: d,
+              status: 'ABSENT_EXCUSED',
+              checked_in_at: existingAtt?.checked_in_at || nowIso,
+              notes: noteText,
+            };
+            if (recorderId) {
+              rowPayload.recorded_by = recorderId;
+            }
+            upsertRows.push(rowPayload);
+          }
+
+          if (upsertRows.length > 0) {
+            const { error: syncErr } = await executeWithContextFallback(ctx, async (sb) =>
+              await sb
+                .from('attendance_records')
+                .upsert(upsertRows, { onConflict: 'student_id,date' })
+            );
+            if (syncErr) {
+              attendanceSyncWarning = syncErr.message || 'Không thể đồng bộ bảng điểm danh.';
+              console.warn('[api/absences] PATCH attendance sync warning:', syncErr.message);
+            } else {
+              syncedAttendanceDates = upsertRows.map((r) => r.date);
+            }
+          }
+        }
+      } catch (syncEx: any) {
+        attendanceSyncWarning = syncEx?.message || 'Lỗi đồng bộ bảng điểm danh.';
+        console.warn('[api/absences] PATCH attendance sync exception:', syncEx);
+      }
+    }
+
     const submitterMap = new Map<string, string>();
     if (updated.submitted_by && UUID_REGEX.test(String(updated.submitted_by))) {
       const { data: subProf } = await executeWithContextFallback(ctx, async (sb) =>
@@ -458,6 +630,8 @@ export async function PATCH(request: Request) {
       {
         success: true,
         absence: mapped,
+        synced_attendance_dates: syncedAttendanceDates,
+        ...(attendanceSyncWarning ? { attendance_sync_warning: attendanceSyncWarning } : {}),
         notification: pushResult,
       },
       { headers: NO_CACHE_HEADERS }

@@ -21,6 +21,8 @@ import { isNonRegularStudent } from '@/lib/utils/studentClassification';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function normalizeDbAttendanceStatus(
   status: string
 ): 'PRESENT' | 'PRESENT_LATE' | 'ABSENT_EXCUSED' | 'ABSENT_UNEXCUSED' {
@@ -102,16 +104,17 @@ export async function GET(request: Request) {
 
     const students = Array.isArray(studentsData) ? studentsData : [];
 
-    // 2. Fetch today's attendance, medications, and meal exceptions for resolved students
+    // 2. Fetch today's attendance, medications, meal exceptions, pickups, and active APPROVED leaves
     const studentIds = students.map((s: any) => s.id);
     let attendanceRecords: any[] = [];
     let medicationRecords: any[] = [];
     let mealExceptionRecords: any[] = [];
+    let approvedAbsences: any[] = [];
     const pickupsMap = new Map<string, any[]>();
 
     if (studentIds.length > 0) {
       try {
-        const [attRes, medRes, mealRes, pickupsRes] = await Promise.all([
+        const [attRes, medRes, mealRes, pickupsRes, approvedAbsRes] = await Promise.all([
           executeWithContextFallback(ctx, async (sb) =>
             await sb.from('attendance_records').select('*').eq('date', date).in('student_id', studentIds)
           ),
@@ -146,6 +149,16 @@ export async function GET(request: Request) {
               .in('student_id', studentIds)
               .order('created_at', { ascending: false });
           }),
+          executeWithContextFallback(ctx, async (sb) =>
+            await sb
+              .from('absence_requests')
+              .select('id, student_id, start_date, end_date, reason, status, is_fee_credited, submitted_at')
+              .in('student_id', studentIds)
+              .eq('status', 'APPROVED')
+              .lte('start_date', date)
+              .gte('end_date', date)
+              .order('submitted_at', { ascending: false })
+          ),
         ]);
 
         attendanceRecords = attRes.data || [];
@@ -157,6 +170,7 @@ export async function GET(request: Request) {
           ...me,
           student_name: me.students?.full_name || me.student_name || 'Bé',
         }));
+        approvedAbsences = Array.isArray(approvedAbsRes?.data) ? approvedAbsRes.data : [];
 
         if (Array.isArray(pickupsRes?.data)) {
           pickupsRes.data.forEach((p: any) => {
@@ -182,17 +196,40 @@ export async function GET(request: Request) {
       }
     }
 
-    // 3. Merge attendance info and pickups into student objects
+    // 3. Merge attendance info, approved multi-day leaves, and pickups into student objects
     const attendanceMap = new Map<string, any>();
     attendanceRecords.forEach((a) => attendanceMap.set(a.student_id, a));
 
+    const approvedAbsenceMap = new Map<string, any>();
+    approvedAbsences.forEach((abs) => {
+      if (abs?.student_id && !approvedAbsenceMap.has(abs.student_id)) {
+        approvedAbsenceMap.set(abs.student_id, {
+          id: abs.id,
+          start_date: abs.start_date,
+          end_date: abs.end_date,
+          reason: abs.reason || '',
+          is_fee_credited: Boolean(abs.is_fee_credited),
+        });
+      }
+    });
+
     const mappedStudents = students.map((s: any) => {
       const att = attendanceMap.get(s.id);
-      let uiStatus: 'PRESENT' | 'PRESENT_LATE' | 'ABSENT' = 'PRESENT';
-      if (att?.status === 'PRESENT_LATE') {
+      const approvedAbs = approvedAbsenceMap.get(s.id) || null;
+      let uiStatus: 'UNMARKED' | 'PRESENT' | 'PRESENT_LATE' | 'ABSENT_EXCUSED' | 'ABSENT_UNEXCUSED' =
+        'UNMARKED';
+
+      if (att?.status === 'PRESENT') {
+        uiStatus = 'PRESENT';
+      } else if (att?.status === 'PRESENT_LATE') {
         uiStatus = 'PRESENT_LATE';
-      } else if (att?.status === 'ABSENT_EXCUSED' || att?.status === 'ABSENT_UNEXCUSED') {
-        uiStatus = 'ABSENT';
+      } else if (att?.status === 'ABSENT_EXCUSED') {
+        uiStatus = 'ABSENT_EXCUSED';
+      } else if (att?.status === 'ABSENT_UNEXCUSED') {
+        uiStatus = 'ABSENT_UNEXCUSED';
+      } else if (approvedAbs) {
+        // Auto-apply "Nghỉ có phép" on covered days of approved leaves when no explicit override exists
+        uiStatus = 'ABSENT_EXCUSED';
       }
 
       const isNonReg = isNonRegularStudent(s, targetClassName || s.class_name);
@@ -212,6 +249,9 @@ export async function GET(request: Request) {
           s.avatar_url ||
           'https://images.unsplash.com/photo-1543332164-6e82f355badc?w=150&auto=format&fit=crop&q=80',
         attendance: uiStatus,
+        has_attendance_record: Boolean(att),
+        attendance_notes: att?.notes || '',
+        approved_absence: approvedAbs,
         checkedOut: Boolean(att?.checked_out_at),
         checkedInAt: att?.checked_in_at || null,
         checkedOutAt: att?.checked_out_at || null,
@@ -285,13 +325,20 @@ export async function POST(request: Request) {
       if (denied) return denied;
 
       const nowIso = new Date().toISOString();
-      const rows = rawRecords.map((r: any) => ({
-        student_id: r.student_id,
-        date,
-        status: normalizeDbAttendanceStatus(r.status),
-        checked_in_at: r.checked_in_at || nowIso,
-        notes: r.notes || null,
-      }));
+      const recorderId = UUID_REGEX.test(String(ctx.profileId || '')) ? ctx.profileId : null;
+      const rows = rawRecords.map((r: any) => {
+        const row: Record<string, any> = {
+          student_id: r.student_id,
+          date,
+          status: normalizeDbAttendanceStatus(r.status),
+          checked_in_at: r.checked_in_at || nowIso,
+          notes: r.notes || null,
+        };
+        if (recorderId) {
+          row.recorded_by = recorderId;
+        }
+        return row;
+      });
 
       const { data, error } = await executeWithContextFallback(ctx, async (sb) =>
         await sb

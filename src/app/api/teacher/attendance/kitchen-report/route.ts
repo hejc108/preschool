@@ -205,6 +205,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: true,
+        class_id: classId,
         date: reportDate,
         isWeekend: timeInfo.isWeekend,
         isPastCutoff: timeInfo.isPastCutoff,

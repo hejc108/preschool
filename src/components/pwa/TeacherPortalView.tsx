@@ -48,12 +48,72 @@ export interface AssignedClass {
   name: string;
 }
 
+export type TeacherAttendanceStatus =
+  | 'UNMARKED'
+  | 'PRESENT'
+  | 'PRESENT_LATE'
+  | 'ABSENT_EXCUSED'
+  | 'ABSENT_UNEXCUSED';
+
+export interface ApprovedAbsenceSummary {
+  id: string;
+  start_date: string;
+  end_date: string;
+  reason: string;
+  is_fee_credited: boolean;
+}
+
 export interface TeacherStudent extends Student {
-  attendance: 'PRESENT' | 'PRESENT_LATE' | 'ABSENT';
+  attendance: TeacherAttendanceStatus;
+  has_attendance_record?: boolean;
+  attendance_notes?: string;
+  approved_absence?: ApprovedAbsenceSummary | null;
   checkedOut: boolean;
   checkoutReason: string;
   is_official?: boolean;
   is_non_regular?: boolean;
+}
+
+function getTodayVietnamDateClient(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().split('T')[0];
+  }
+}
+
+function formatShortDateVN(isoDate?: string | null): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '';
+  const [, mm, dd] = isoDate.split('-');
+  return `${dd}/${mm}`;
+}
+
+function normalizeStudentAttendance(student: any): TeacherStudent {
+  const raw = student?.attendance;
+  let normalized: TeacherAttendanceStatus = 'UNMARKED';
+  if (
+    raw === 'PRESENT' ||
+    raw === 'PRESENT_LATE' ||
+    raw === 'ABSENT_EXCUSED' ||
+    raw === 'ABSENT_UNEXCUSED' ||
+    raw === 'UNMARKED'
+  ) {
+    normalized = raw;
+  } else if (raw === 'ABSENT') {
+    normalized = student?.approved_absence ? 'ABSENT_EXCUSED' : 'ABSENT_UNEXCUSED';
+  }
+  return {
+    ...student,
+    attendance: normalized,
+    has_attendance_record: Boolean(student?.has_attendance_record),
+    attendance_notes: student?.attendance_notes || '',
+    approved_absence: student?.approved_absence || null,
+  };
 }
 
 function translateReasonTag(tag: string, language: string): string {
@@ -96,14 +156,18 @@ export function TeacherPortalView() {
     fullName,
     avatarUrl,
     linkedStudents,
+    assignedClassIds: sessionAssignedClassIds,
     refreshSession,
     logout,
   } = useActiveRole();
 
   const [activeTab, setActiveTab] = useState<'ATTENDANCE' | 'MEDICATION' | 'MEALS' | 'CHECKOUT'>('ATTENDANCE');
+  const [attendanceFilter, setAttendanceFilter] = useState<'ALL' | 'UNMARKED' | 'PRESENT' | 'EXCUSED'>('ALL');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [refreshingClass, setRefreshingClass] = useState<boolean>(false);
   const [isFinalizingKitchen, setIsFinalizingKitchen] = useState<boolean>(false);
+  const [processingAbsenceIds, setProcessingAbsenceIds] = useState<Record<string, boolean>>({});
+  const todayVN = useMemo(() => getTodayVietnamDateClient(), []);
 
   // Per-class local optimistic state synced from SWR + sessionStorage cache
   const [localRosterClassId, setLocalRosterClassId] = useState<string>('');
@@ -130,23 +194,33 @@ export function TeacherPortalView() {
   const [lateReason, setLateReason] = useState('Phụ huynh bận công việc đột xuất');
   const [viewPickupStudentId, setViewPickupStudentId] = useState<string | null>(null);
 
-  const isTeacherReady = Boolean(email && activeRole === 'TEACHER');
-  const isTeacherRealtimeReady = isTeacherReady && serverSyncedRole === 'TEACHER';
+  const isAdminViewingTeacher =
+    activeRole === 'SCHOOL_ADMIN' || activeRole === 'SUPER_ADMIN';
+  const isTeacherReady = Boolean(email && (activeRole === 'TEACHER' || isAdminViewingTeacher));
+  const isTeacherRealtimeReady = isTeacherReady && serverSyncedRole === activeRole;
 
   const fetchAsTeacher = useCallback(
     async (url: string) => {
-      const aligned = await waitForRoleSync('TEACHER');
-      if (!aligned) {
-        throw new Error('ROLE_SWITCH_CANCELLED');
+      if (activeRole === 'TEACHER') {
+        const aligned = await waitForRoleSync('TEACHER');
+        if (!aligned) {
+          throw new Error('ROLE_SWITCH_CANCELLED');
+        }
       }
       return jsonFetcher(url);
     },
-    [waitForRoleSync]
+    [activeRole, waitForRoleSync]
   );
 
   // Per-email verified class cache prevents blank/unassigned flash during role switch or reload,
   // while SWR ALWAYS revalidates in background on mount to pick up live BGH changes.
-  const cachedClasses = useMemo(() => readVerifiedTeacherClasses(email), [email]);
+  const cachedClasses = useMemo(() => {
+    const raw = readVerifiedTeacherClasses(email);
+    if (activeRole === 'TEACHER' && sessionAssignedClassIds.length > 0) {
+      return raw.filter((c) => sessionAssignedClassIds.includes(c.id));
+    }
+    return raw;
+  }, [email, activeRole, sessionAssignedClassIds]);
 
   // 1. Assigned classes (role-prefixed SWR key)
   const {
@@ -155,8 +229,8 @@ export function TeacherPortalView() {
     isLoading: loadingClasses,
     mutate: mutateClasses,
   } = useSWR(
-    isTeacherReady ? ['role', 'TEACHER', 'classes', email] : null,
-    () => fetchAsTeacher(`/api/teacher/classes?email=${encodeURIComponent(email)}`),
+    isTeacherReady ? ['role', activeRole, 'classes', email] : null,
+    () => fetchAsTeacher('/api/teacher/classes'),
     {
       revalidateOnMount: true,
       revalidateOnFocus: true,
@@ -211,6 +285,7 @@ export function TeacherPortalView() {
   const handleSelectClass = (c: AssignedClass) => {
     if (activeClass?.id === c.id) return;
     setSelectedClassId(c.id);
+    setAttendanceFilter('ALL');
     if (typeof window !== 'undefined') {
       window.sessionStorage.setItem(getActiveClassStorageKey(email), c.id);
     }
@@ -227,12 +302,14 @@ export function TeacherPortalView() {
     isLoading: loadingStudents,
     mutate: mutateAttendance,
   } = useSWR(
-    isTeacherReady && activeClass ? ['role', 'TEACHER', 'attendance', activeClass.id] : null,
+    isTeacherReady && activeClass
+      ? ['role', activeRole, 'attendance', activeClass.id, todayVN]
+      : null,
     () =>
       fetchAsTeacher(
         `/api/teacher/attendance?class_id=${encodeURIComponent(
           activeClass!.id
-        )}&class_name=${encodeURIComponent(activeClass!.name)}`
+        )}&class_name=${encodeURIComponent(activeClass!.name)}&date=${encodeURIComponent(todayVN)}`
       ),
     {
       revalidateOnMount: true,
@@ -256,10 +333,10 @@ export function TeacherPortalView() {
   const students: TeacherStudent[] = useMemo(() => {
     if (isLocalRosterReady) return localStudents;
     if (Array.isArray(matchingAttendancePayload?.students)) {
-      return matchingAttendancePayload.students;
+      return matchingAttendancePayload.students.map(normalizeStudentAttendance);
     }
     if (Array.isArray(cachedAttendance?.students)) {
-      return cachedAttendance.students;
+      return cachedAttendance.students.map(normalizeStudentAttendance);
     }
     return [];
   }, [isLocalRosterReady, localStudents, matchingAttendancePayload, cachedAttendance]);
@@ -305,7 +382,7 @@ export function TeacherPortalView() {
     if (!matchingAttendancePayload) return;
 
     const nextStudents: TeacherStudent[] = Array.isArray(matchingAttendancePayload.students)
-      ? matchingAttendancePayload.students
+      ? matchingAttendancePayload.students.map(normalizeStudentAttendance)
       : [];
     const nextMeds: MedicationRequest[] = Array.isArray(matchingAttendancePayload.medications)
       ? matchingAttendancePayload.medications
@@ -318,7 +395,10 @@ export function TeacherPortalView() {
     setLocalStudents(nextStudents);
     setLocalMedications(nextMeds);
     setLocalMealExceptions(nextMeals);
-    writeCachedClassAttendance(email, activeClass.id, matchingAttendancePayload);
+    writeCachedClassAttendance(email, activeClass.id, {
+      ...matchingAttendancePayload,
+      students: nextStudents,
+    });
 
     if (nextStudents.length > 0) {
       setNewMedStudentId((prev) =>
@@ -435,45 +515,91 @@ export function TeacherPortalView() {
     ]
   );
 
-  // 3. Kitchen report status
-  const { data: kitchenReportData, mutate: mutateKitchenReport } = useSWR(
-    isTeacherReady && activeClass ? ['role', 'TEACHER', 'kitchen-report', activeClass.id] : null,
+  // 3. Kitchen report status (strictly bound to activeClass.id)
+  const { data: rawKitchenReportData, mutate: mutateKitchenReport } = useSWR(
+    isTeacherReady && activeClass
+      ? ['role', activeRole, 'kitchen-report', activeClass.id, todayVN]
+      : null,
     () =>
       fetchAsTeacher(
-        `/api/teacher/attendance/kitchen-report?class_id=${encodeURIComponent(activeClass!.id)}`
+        `/api/teacher/attendance/kitchen-report?class_id=${encodeURIComponent(
+          activeClass!.id
+        )}&date=${encodeURIComponent(todayVN)}`
       ),
     {
       revalidateOnMount: true,
       revalidateOnFocus: true,
-      keepPreviousData: true,
+      keepPreviousData: false,
       refreshInterval: 30000,
     }
   );
+
+  const kitchenReportData = useMemo(() => {
+    if (!rawKitchenReportData || !activeClass) return null;
+    if (rawKitchenReportData.class_id && rawKitchenReportData.class_id !== activeClass.id) {
+      return null;
+    }
+    return rawKitchenReportData;
+  }, [rawKitchenReportData, activeClass]);
 
   const isKitchenLocked =
     kitchenReportData?.uiState === 'PAST_CUTOFF_LOCKED' ||
     kitchenReportData?.uiState === 'MAX_UPDATES_REACHED' ||
     kitchenReportData?.uiState === 'WEEKEND';
 
-  // 4. Class absence requests via Postgres-backed /api/absences
-  const { data: absencesPayload, mutate: mutateAbsences } = useSWR(
-    isTeacherReady && activeClass ? ['role', 'TEACHER', 'absences', activeClass.id] : null,
-    () => fetchAsTeacher(`/api/absences?class_id=${encodeURIComponent(activeClass!.id)}`),
+  // 4. Class-scoped PENDING absence requests for today via /api/absences
+  // keepPreviousData: false ensures Class A requests NEVER flash under Class B
+  const {
+    data: absencesPayload,
+    error: absencesError,
+    mutate: mutateAbsences,
+  } = useSWR(
+    isTeacherReady && activeClass
+      ? ['role', activeRole, 'absences', activeClass.id, todayVN]
+      : null,
+    () =>
+      fetchAsTeacher(
+        `/api/absences?class_id=${encodeURIComponent(
+          activeClass!.id
+        )}&date=${encodeURIComponent(todayVN)}&pending_only=1`
+      ),
     {
       revalidateOnMount: true,
       revalidateOnFocus: true,
-      keepPreviousData: true,
+      keepPreviousData: false,
       refreshInterval: 30000,
     }
   );
 
-  const absences: AbsenceRequest[] = Array.isArray(absencesPayload?.absences)
-    ? absencesPayload.absences
-    : [];
+  // Defense-in-depth UI class & pending-only scoping
+  const pendingAbsences: AbsenceRequest[] = useMemo(() => {
+    if (!activeClass || !absencesPayload) return [];
+    if (absencesPayload.class_id && absencesPayload.class_id !== activeClass.id) {
+      return [];
+    }
+    const raw: AbsenceRequest[] = Array.isArray(absencesPayload.absences)
+      ? absencesPayload.absences
+      : [];
+    const verifiedRosterIds = Array.isArray(matchingAttendancePayload?.students)
+      ? new Set<string>(matchingAttendancePayload.students.map((s: any) => s.id))
+      : null;
+
+    return raw.filter((abs) => {
+      const isPending =
+        abs.status === 'SUBMITTED_VALID' || abs.status === 'SUBMITTED_LATE';
+      if (!isPending) return false;
+      if (abs.class_id !== activeClass.id) return false;
+      if (verifiedRosterIds && !verifiedRosterIds.has(abs.student_id)) return false;
+      if (abs.start_date && abs.end_date) {
+        if (abs.start_date > todayVN || abs.end_date < todayVN) return false;
+      }
+      return true;
+    });
+  }, [activeClass, absencesPayload, matchingAttendancePayload, todayVN]);
 
   // 5. Daily & Monthly Cycle Menu via /api/admin/menu
   const { data: menuPayload, mutate: mutateMenu } = useSWR(
-    isTeacherReady ? ['role', 'TEACHER', 'menu'] : null,
+    isTeacherReady ? ['role', activeRole, 'menu'] : null,
     () => fetchAsTeacher('/api/admin/menu'),
     {
       revalidateOnMount: true,
@@ -490,10 +616,10 @@ export function TeacherPortalView() {
       void fetchAsTeacher(
         `/api/teacher/attendance?class_id=${encodeURIComponent(
           nextClass.id
-        )}&class_name=${encodeURIComponent(nextClass.name)}`
+        )}&class_name=${encodeURIComponent(nextClass.name)}&date=${encodeURIComponent(todayVN)}`
       ).catch(() => {});
     }
-  }, [serverClasses, activeClass, fetchAsTeacher]);
+  }, [serverClasses, activeClass, todayVN, fetchAsTeacher]);
 
   const activeClassIdRef = useRef<string | null>(activeClass?.id || null);
   useEffect(() => {
@@ -610,6 +736,46 @@ export function TeacherPortalView() {
   // PWA Teacher: Nguyên tắc hòa nhập bình đẳng - 100% học sinh trong lớp (chính quy & hòa nhập/bổ sung) đều được tính vào sĩ số thực tế
   const officialStudents = useMemo(() => students, [students]);
 
+  const attendanceSummary = useMemo(() => {
+    let present = 0;
+    let excused = 0;
+    let unexcused = 0;
+    let unmarked = 0;
+    for (const s of officialStudents) {
+      if (s.attendance === 'PRESENT' || s.attendance === 'PRESENT_LATE') {
+        present++;
+      } else if (s.attendance === 'ABSENT_EXCUSED') {
+        excused++;
+      } else if (s.attendance === 'ABSENT_UNEXCUSED') {
+        unexcused++;
+      } else {
+        unmarked++;
+      }
+    }
+    return {
+      total: officialStudents.length,
+      present,
+      excused,
+      unexcused,
+      unmarked,
+    };
+  }, [officialStudents]);
+
+  const filteredStudents = useMemo(() => {
+    if (attendanceFilter === 'UNMARKED') {
+      return students.filter((s) => s.attendance === 'UNMARKED');
+    }
+    if (attendanceFilter === 'PRESENT') {
+      return students.filter(
+        (s) => s.attendance === 'PRESENT' || s.attendance === 'PRESENT_LATE'
+      );
+    }
+    if (attendanceFilter === 'EXCUSED') {
+      return students.filter((s) => s.attendance === 'ABSENT_EXCUSED');
+    }
+    return students;
+  }, [students, attendanceFilter]);
+
   const handleRefreshClassAssignment = async () => {
     setRefreshingClass(true);
     try {
@@ -624,9 +790,11 @@ export function TeacherPortalView() {
     payload: Record<string, any>
   ): Promise<{ ok: boolean; json: any; error?: string }> => {
     try {
-      const aligned = await waitForRoleSync('TEACHER');
-      if (!aligned) {
-        return { ok: false, json: {}, error: 'ROLE_SWITCH_CANCELLED' };
+      if (activeRole === 'TEACHER') {
+        const aligned = await waitForRoleSync('TEACHER');
+        if (!aligned) {
+          return { ok: false, json: {}, error: 'ROLE_SWITCH_CANCELLED' };
+        }
       }
       const res = await fetch('/api/teacher/attendance', {
         method: 'POST',
@@ -645,9 +813,12 @@ export function TeacherPortalView() {
     }
   };
 
-  const syncAttendanceToDb = async (records: Array<{ student_id: string; status: string }>) => {
+  const syncAttendanceToDb = async (
+    records: Array<{ student_id: string; status: string; notes?: string | null }>
+  ) => {
     const result = await postTeacherAction({
       action: 'UPSERT_ATTENDANCE',
+      date: todayVN,
       records,
     });
     if (!result.ok && result.error !== 'ROLE_SWITCH_CANCELLED') {
@@ -660,63 +831,131 @@ export function TeacherPortalView() {
     if (isKitchenLocked) return;
     const updated = updateStudentsOptimistic((prev) =>
       prev.map((s) => {
-        const hasAbsence = absences.some(
-          (a) =>
-            a.student_id === s.id &&
-            (a.status === 'SUBMITTED_VALID' || a.status === 'APPROVED')
-        );
+        const keepExcused =
+          s.attendance === 'ABSENT_EXCUSED' || Boolean(s.approved_absence);
         return {
           ...s,
-          attendance: (hasAbsence ? 'ABSENT' : 'PRESENT') as 'PRESENT' | 'PRESENT_LATE' | 'ABSENT',
+          attendance: (keepExcused ? 'ABSENT_EXCUSED' : 'PRESENT') as TeacherAttendanceStatus,
+          has_attendance_record: true,
         };
       })
     );
     void syncAttendanceToDb(
       updated.map((s) => ({
         student_id: s.id,
-        status: s.attendance === 'ABSENT' ? 'ABSENT_EXCUSED' : s.attendance,
+        status: s.attendance === 'UNMARKED' ? 'PRESENT' : s.attendance,
+        notes:
+          s.attendance === 'ABSENT_EXCUSED'
+            ? s.attendance_notes ||
+              (s.approved_absence?.reason
+                ? `Nghỉ có phép: ${s.approved_absence.reason}`
+                : 'Nghỉ có phép')
+            : null,
       }))
     );
   };
 
   const handleToggleAttendance = (
     id: string,
-    status: 'PRESENT' | 'PRESENT_LATE' | 'ABSENT'
+    targetAction: 'PRESENT' | 'PRESENT_LATE' | 'ABSENT'
   ) => {
     if (isKitchenLocked) return;
+    const targetStudent = students.find((s) => s.id === id);
+    const resolvedDbStatus: TeacherAttendanceStatus =
+      targetAction === 'ABSENT'
+        ? targetStudent?.approved_absence
+          ? 'ABSENT_EXCUSED'
+          : 'ABSENT_UNEXCUSED'
+        : targetAction;
+
+    const notesValue =
+      resolvedDbStatus === 'ABSENT_EXCUSED'
+        ? targetStudent?.attendance_notes ||
+          (targetStudent?.approved_absence?.reason
+            ? `Nghỉ có phép: ${targetStudent.approved_absence.reason}`
+            : 'Nghỉ có phép')
+        : null;
+
     updateStudentsOptimistic((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, attendance: status } : s))
+      prev.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              attendance: resolvedDbStatus,
+              has_attendance_record: true,
+              attendance_notes: notesValue || '',
+            }
+          : s
+      )
     );
     void syncAttendanceToDb([
       {
         student_id: id,
-        status: status === 'ABSENT' ? 'ABSENT_UNEXCUSED' : status,
+        status: resolvedDbStatus,
+        notes: notesValue,
       },
     ]);
   };
 
-  // Teacher in TEACHER mode approves or rejects ANY absence in assigned class (including own child!)
+  // Teacher in TEACHER mode (or Admin scoped by class) approves or rejects pending absence in selected class
   const handleUpdateAbsenceStatus = async (
     absenceId: string,
     targetStatus: 'APPROVED' | 'REJECTED'
   ) => {
-    const updatedList = absences.map((a) =>
-      a.id === absenceId
-        ? {
-            ...a,
-            status: targetStatus,
-            acknowledged_by_teacher: true,
-          }
-        : a
-    );
+    if (processingAbsenceIds[absenceId]) return;
+    const targetAbsence = pendingAbsences.find((a) => a.id === absenceId);
+    setProcessingAbsenceIds((prev) => ({ ...prev, [absenceId]: true }));
+
+    // 1. Optimistically remove from the top PENDING queue immediately
     mutateAbsences(
-      (prev: any) => (prev ? { ...prev, absences: updatedList } : prev),
+      (prev: any) =>
+        prev
+          ? {
+              ...prev,
+              absences: Array.isArray(prev.absences)
+                ? prev.absences.filter((a: any) => a.id !== absenceId)
+                : [],
+            }
+          : prev,
       { revalidate: false }
     );
 
+    // 2. When APPROVED, immediately sync student's attendance card to "Nghỉ có phép" (ABSENT_EXCUSED)
+    // (When REJECTED, remove from pending queue without marking excused absence.)
+    if (targetStatus === 'APPROVED' && targetAbsence) {
+      const coversToday =
+        (!targetAbsence.start_date || targetAbsence.start_date <= todayVN) &&
+        (!targetAbsence.end_date || targetAbsence.end_date >= todayVN);
+      if (coversToday) {
+        updateStudentsOptimistic((prev) =>
+          prev.map((s) =>
+            s.id === targetAbsence.student_id
+              ? {
+                  ...s,
+                  attendance: 'ABSENT_EXCUSED',
+                  has_attendance_record: true,
+                  attendance_notes: targetAbsence.reason
+                    ? `Nghỉ có phép: ${targetAbsence.reason}`
+                    : 'Nghỉ có phép',
+                  approved_absence: {
+                    id: targetAbsence.id,
+                    start_date: targetAbsence.start_date,
+                    end_date: targetAbsence.end_date,
+                    reason: targetAbsence.reason || '',
+                    is_fee_credited: Boolean(targetAbsence.is_fee_credited),
+                  },
+                }
+              : s
+          )
+        );
+      }
+    }
+
     try {
-      const aligned = await waitForRoleSync('TEACHER');
-      if (!aligned) return;
+      if (activeRole === 'TEACHER') {
+        const aligned = await waitForRoleSync('TEACHER');
+        if (!aligned) return;
+      }
       const res = await fetch('/api/absences', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -727,27 +966,41 @@ export function TeacherPortalView() {
         }),
       });
       if (!res.ok) {
-        await mutateAbsences();
+        await Promise.all([mutateAbsences(), mutateAttendance()]);
       } else {
-        mutateAbsences();
+        await Promise.all([mutateAbsences(), mutateAttendance()]);
       }
     } catch (err) {
       console.error('Failed to update absence status:', err);
-      mutateAbsences();
+      await Promise.all([mutateAbsences(), mutateAttendance()]);
+    } finally {
+      setProcessingAbsenceIds((prev) => {
+        const next = { ...prev };
+        delete next[absenceId];
+        return next;
+      });
     }
   };
 
   const handleDispatchToKitchen = async () => {
     if (!activeClass || isKitchenLocked || isFinalizingKitchen) return;
 
+    // Count all attending students safely (PRESENT + PRESENT_LATE + UNMARKED; excludes ABSENT_EXCUSED & ABSENT_UNEXCUSED)
     const officialPresentCount = officialStudents.filter(
-      (s) => s.attendance === 'PRESENT' || s.attendance === 'PRESENT_LATE'
+      (s) =>
+        s.attendance === 'PRESENT' ||
+        s.attendance === 'PRESENT_LATE' ||
+        s.attendance === 'UNMARKED'
     ).length;
+    const unmarkedNote =
+      attendanceSummary.unmarked > 0
+        ? `\n(${attendanceSummary.unmarked} bé chưa điểm danh sẽ được ghi nhận Có mặt)`
+        : '';
 
     const isUpdate = kitchenReportData?.report && kitchenReportData.report.update_count === 0;
     const confirmMessage = isUpdate
-      ? `Xác nhận cập nhật lại sĩ số báo bếp Lớp ${activeClass.name}: ${officialPresentCount}/${officialStudents.length} suất ăn?\n(Lưu ý: Đây là lần cập nhật phát sinh cuối cùng trong ngày)`
-      : `Xác nhận chốt sĩ số báo bếp Lớp ${activeClass.name}: ${officialPresentCount}/${officialStudents.length} suất ăn?`;
+      ? `Xác nhận cập nhật lại sĩ số báo bếp Lớp ${activeClass.name}: ${officialPresentCount}/${officialStudents.length} suất ăn?${unmarkedNote}\n(Lưu ý: Đây là lần cập nhật phát sinh cuối cùng trong ngày)`
+      : `Xác nhận chốt sĩ số báo bếp Lớp ${activeClass.name}: ${officialPresentCount}/${officialStudents.length} suất ăn?${unmarkedNote}`;
 
     if (typeof window !== 'undefined' && !window.confirm(confirmMessage)) {
       return;
@@ -755,14 +1008,35 @@ export function TeacherPortalView() {
 
     setIsFinalizingKitchen(true);
     try {
-      const aligned = await waitForRoleSync('TEACHER');
-      if (!aligned) return;
+      if (activeRole === 'TEACHER') {
+        const aligned = await waitForRoleSync('TEACHER');
+        if (!aligned) return;
+      }
 
-      await syncAttendanceToDb(
-        students.map((s) => ({
+      // Preserve exact ABSENT_EXCUSED vs ABSENT_UNEXCUSED status; promote remaining UNMARKED to PRESENT
+      const normalizedRecords = students.map((s) => {
+        const finalStatus = s.attendance === 'UNMARKED' ? 'PRESENT' : s.attendance;
+        return {
           student_id: s.id,
-          status: s.attendance === 'ABSENT' ? 'ABSENT_UNEXCUSED' : s.attendance,
-        }))
+          status: finalStatus,
+          notes:
+            finalStatus === 'ABSENT_EXCUSED'
+              ? s.attendance_notes ||
+                (s.approved_absence?.reason
+                  ? `Nghỉ có phép: ${s.approved_absence.reason}`
+                  : 'Nghỉ có phép')
+              : s.attendance_notes || null,
+        };
+      });
+
+      await syncAttendanceToDb(normalizedRecords);
+
+      updateStudentsOptimistic((prev) =>
+        prev.map((s) =>
+          s.attendance === 'UNMARKED'
+            ? { ...s, attendance: 'PRESENT', has_attendance_record: true }
+            : s
+        )
       );
 
       const res = await fetch('/api/teacher/attendance/kitchen-report', {
@@ -1240,29 +1514,80 @@ export function TeacherPortalView() {
             </div>
           )}
 
-          {/* Quick Action Bar */}
-          <div className="flex items-center justify-between bg-white border border-rose-100 p-3 rounded-2xl shadow-2xs">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-600 font-bold">{t('teacher.class_headcount')}</span>
-              <span className="px-2 py-0.5 bg-rose-50 text-primary-800 border border-rose-200 rounded-full font-extrabold text-xs">
-                {(isWaitingInitialClasses || showLoadingStudents) && officialStudents.length === 0
-                  ? '-- / --'
-                  : `${
-                      officialStudents.filter(
-                        (s) => s.attendance === 'PRESENT' || s.attendance === 'PRESENT_LATE'
-                      ).length
-                    } / ${officialStudents.length}`}
-              </span>
+          {/* Compact 1-Line Summary Bar + Quick Status Filter Pills */}
+          <div className="bg-white border border-rose-100 p-3 rounded-2xl shadow-2xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] leading-snug text-slate-600 font-semibold min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                {(isWaitingInitialClasses || showLoadingStudents) && officialStudents.length === 0 ? (
+                  <span>Sĩ số: -- • Có mặt: -- • Nghỉ có phép: -- • Chưa điểm danh: --</span>
+                ) : (
+                  <>
+                    <span className="whitespace-nowrap">
+                      Sĩ số: <strong className="text-slate-900">{attendanceSummary.total}</strong>
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span className="whitespace-nowrap">
+                      Có mặt: <strong className="text-emerald-700">{attendanceSummary.present}</strong>
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span className="whitespace-nowrap">
+                      Nghỉ có phép:{' '}
+                      <strong className="text-amber-700">{attendanceSummary.excused}</strong>
+                    </span>
+                    <span className="text-slate-300">•</span>
+                    <span className="whitespace-nowrap">
+                      Chưa điểm danh:{' '}
+                      <strong className="text-slate-800">{attendanceSummary.unmarked}</strong>
+                    </span>
+                    {attendanceSummary.unexcused > 0 && (
+                      <>
+                        <span className="text-slate-300">•</span>
+                        <span className="whitespace-nowrap">
+                          Vắng: <strong className="text-rose-600">{attendanceSummary.unexcused}</strong>
+                        </span>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSelectAllPresent}
+                disabled={isKitchenLocked || Boolean(kitchenReportData?.isWeekend)}
+                className="px-2.5 py-1.5 rounded-full text-[11px] font-bold border border-primary-600 text-primary-700 hover:bg-rose-50 disabled:opacity-50 flex items-center gap-1 transition-all cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-primary-700 shrink-0" />
+                <span>{t('teacher.btn_select_all')}</span>
+              </button>
             </div>
 
-            <button
-              onClick={handleSelectAllPresent}
-              disabled={isKitchenLocked || Boolean(kitchenReportData?.isWeekend)}
-              className="px-3 py-1.5 rounded-full text-xs font-bold border border-primary-600 text-primary-700 hover:bg-rose-50 disabled:opacity-50 flex items-center gap-1 transition-all cursor-pointer shadow-2xs"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-primary-700" />
-              <span>{t('teacher.btn_select_all')}</span>
-            </button>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(
+                [
+                  { key: 'ALL', label: 'Tất cả', count: attendanceSummary.total },
+                  { key: 'UNMARKED', label: 'Chưa điểm danh', count: attendanceSummary.unmarked },
+                  { key: 'PRESENT', label: 'Có mặt', count: attendanceSummary.present },
+                  { key: 'EXCUSED', label: 'Nghỉ có phép', count: attendanceSummary.excused },
+                ] as const
+              ).map((pill) => {
+                const isSelected = attendanceFilter === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setAttendanceFilter(pill.key)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                      isSelected
+                        ? 'bg-primary-700 text-white border-primary-700 shadow-2xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pill.label} ({pill.count})
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Thực đơn hôm nay cho Giáo viên (Thu gọn mặc định để ưu tiên diện tích cho danh sách điểm danh) */}
@@ -1273,80 +1598,107 @@ export function TeacherPortalView() {
             defaultCollapsed={true}
           />
 
-          {/* Class Absence Notices from Postgres (/api/absences) — NEVER disabled for Teacher's own child */}
-          {absences.map((abs) => {
-            const isApproved = abs.status === 'APPROVED';
-            const isRejected = abs.status === 'REJECTED';
-            const isOwnChild = ownChildIds.has(abs.student_id);
-
-            return (
-              <div
-                key={abs.id}
-                className="p-3.5 bg-white border border-slate-200 rounded-2xl text-xs space-y-2 text-slate-800 shadow-2xs"
+          {/* Non-blocking error notice if secondary pending leave query failed — never blocks attendance */}
+          {absencesError && pendingAbsences.length === 0 && (
+            <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2 text-[11px] text-amber-800">
+              <span className="truncate font-medium">
+                Chưa tải được đơn xin nghỉ chờ duyệt của lớp.
+              </span>
+              <button
+                type="button"
+                onClick={() => void mutateAbsences()}
+                className="font-bold text-primary-700 hover:underline shrink-0 cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4 text-primary-700 shrink-0" />
-                    <span>{t('teacher.absence_notice')}</span>
-                    {isOwnChild && (
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">
-                        Con của bạn
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
-                      abs.is_fee_credited
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-slate-100 text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {abs.status === 'SUBMITTED_LATE' ? 'Báo muộn (≥08:30)' : 'Hợp lệ (<08:30)'}
-                  </span>
-                </div>
+                Thử lại
+              </button>
+            </div>
+          )}
 
-                <p className="text-slate-700 leading-relaxed">
-                  {t('common.child')}:{' '}
-                  <strong className="text-slate-900 font-bold text-sm">{abs.student_name}</strong> •{' '}
-                  <span className="font-mono text-[11px] text-slate-500">
-                    {abs.start_date}
-                    {abs.end_date && abs.end_date !== abs.start_date ? ` → ${abs.end_date}` : ''}
-                  </span>{' '}
-                  • <em>&quot;{abs.reason}&quot;</em>
-                </p>
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  {isApproved ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                      <Check className="w-3.5 h-3.5 text-emerald-600" /> Đã duyệt
-                    </span>
-                  ) : isRejected ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-rose-700 font-bold bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200">
-                      Đã từ chối
-                    </span>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateAbsenceStatus(abs.id, 'REJECTED')}
-                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-full text-xs transition-colors cursor-pointer"
-                      >
-                        Từ chối
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateAbsenceStatus(abs.id, 'APPROVED')}
-                        className="px-3.5 py-1.5 bg-primary-700 hover:bg-primary-800 text-white font-bold rounded-full text-xs transition-colors cursor-pointer flex items-center gap-1"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Duyệt đơn</span>
-                      </button>
-                    </>
-                  )}
-                </div>
+          {/* Top Action Queue: STRICTLY PENDING leave requests for selected class & today; collapsed when 0 */}
+          {pendingAbsences.length > 0 && (
+            <section
+              aria-label="Đơn xin nghỉ chờ duyệt"
+              className="bg-rose-50/50 border border-rose-200/80 rounded-2xl p-3 space-y-2.5 shadow-2xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-primary-700 shrink-0" />
+                  <span>Đơn xin nghỉ chờ duyệt</span>
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-primary-700 text-white text-[10px] font-extrabold">
+                  {pendingAbsences.length}
+                </span>
               </div>
-            );
-          })}
+
+              <div className="space-y-2">
+                {pendingAbsences.map((abs) => {
+                  const isOwnChild = ownChildIds.has(abs.student_id);
+                  const isBusy = Boolean(processingAbsenceIds[abs.id]);
+
+                  return (
+                    <div
+                      key={abs.id}
+                      className="p-3 bg-white border border-slate-200 rounded-xl text-xs space-y-2 text-slate-800 shadow-2xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900 flex items-center gap-1.5 min-w-0">
+                          <span className="truncate text-sm">{abs.student_name}</span>
+                          {isOwnChild && (
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold shrink-0">
+                              Con của bạn
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border shrink-0 ${
+                            abs.is_fee_credited
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {abs.status === 'SUBMITTED_LATE' ? 'Báo muộn (≥08:30)' : 'Hợp lệ (<08:30)'}
+                        </span>
+                      </div>
+
+                      <p className="text-slate-600 leading-relaxed">
+                        <span className="font-mono text-[11px] text-slate-500">
+                          {formatShortDateVN(abs.start_date)}
+                          {abs.end_date && abs.end_date !== abs.start_date
+                            ? ` → ${formatShortDateVN(abs.end_date)}`
+                            : ''}
+                        </span>
+                        {abs.reason ? (
+                          <>
+                            {' '}• <em className="text-slate-700">&quot;{abs.reason}&quot;</em>
+                          </>
+                        ) : null}
+                      </p>
+
+                      <div className="flex items-center justify-end gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleUpdateAbsenceStatus(abs.id, 'REJECTED')}
+                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 font-semibold rounded-full text-xs transition-colors cursor-pointer"
+                        >
+                          Từ chối
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleUpdateAbsenceStatus(abs.id, 'APPROVED')}
+                          className="px-3.5 py-1.5 bg-primary-700 hover:bg-primary-800 disabled:opacity-50 text-white font-bold rounded-full text-xs transition-colors cursor-pointer flex items-center gap-1"
+                        >
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isBusy ? 'Đang xử lý...' : 'Duyệt đơn'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Student Roll Call List */}
           {(isWaitingInitialClasses || showLoadingStudents) && students.length === 0 ? (
@@ -1359,17 +1711,48 @@ export function TeacherPortalView() {
             <div className="py-14 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
               Chưa có học sinh nào trong Lớp {activeClass?.name || '...'}.
             </div>
+          ) : filteredStudents.length === 0 ? (
+            <div className="py-10 text-center text-slate-500 text-xs bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-2">
+              <p className="font-semibold text-slate-700">
+                Không có học sinh nào thuộc mục lọc này.
+              </p>
+              <button
+                type="button"
+                onClick={() => setAttendanceFilter('ALL')}
+                className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                Xem tất cả ({attendanceSummary.total})
+              </button>
+            </div>
           ) : (
             <div className="space-y-2.5">
-              {students.map((student) => {
+              {filteredStudents.map((student) => {
                 const hasMedToday = medications.some((m) => m.student_id === student.id);
                 const hasAllergy = hasRealAllergy(student.allergies);
                 const isAttendanceDisabled = isKitchenLocked || Boolean(kitchenReportData?.isWeekend);
+                const isAbsentExcused = student.attendance === 'ABSENT_EXCUSED';
+                const isAbsentUnexcused = student.attendance === 'ABSENT_UNEXCUSED';
+                const isUnmarked = student.attendance === 'UNMARKED';
+                const excusedReason =
+                  student.approved_absence?.reason ||
+                  (student.attendance_notes
+                    ? student.attendance_notes.replace(/^Nghỉ có phép:\s*/i, '')
+                    : '');
+                const multiDayRange =
+                  student.approved_absence &&
+                  student.approved_absence.end_date &&
+                  student.approved_absence.end_date !== student.approved_absence.start_date
+                    ? `${formatShortDateVN(student.approved_absence.start_date)} → ${formatShortDateVN(
+                        student.approved_absence.end_date
+                      )}`
+                    : '';
 
                 return (
                   <div
                     key={student.id}
-                    className="p-3.5 bg-white border border-slate-200 rounded-2xl space-y-2.5 shadow-sm"
+                    className={`p-3.5 bg-white border rounded-2xl space-y-2.5 shadow-sm ${
+                      isAbsentExcused ? 'border-amber-200/90 bg-amber-50/20' : 'border-slate-200'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-3 min-w-0">
@@ -1388,28 +1771,54 @@ export function TeacherPortalView() {
                           <h4 className="font-bold text-slate-900 text-sm truncate">
                             {student.full_name}
                           </h4>
-                          <span className="text-xs text-slate-400 font-mono">
-                            {student.student_code}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs text-slate-400 font-mono">
+                              {student.student_code}
+                            </span>
+                            {isUnmarked && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 font-semibold">
+                                Chưa điểm danh
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+                        {isAbsentExcused && (
+                          <span className="text-[10px] px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full font-bold">
+                            Nghỉ có phép
+                          </span>
+                        )}
                         {hasMedToday && (
                           <span className="text-[10px] px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold flex items-center gap-1">
-                            💊 {language === 'en' ? 'Medication' : 'Có dặn thuốc'}
+                            {language === 'en' ? 'Medication' : 'Có dặn thuốc'}
                           </span>
                         )}
                         {hasAllergy && (
                           <span className="text-[10px] px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded-full font-bold">
-                            ⚠️ {translateAllergy(student.allergies, language)}
+                            {translateAllergy(student.allergies, language)}
                           </span>
                         )}
                       </div>
                     </div>
 
+                    {isAbsentExcused && (excusedReason || multiDayRange) && (
+                      <div className="px-2.5 py-1.5 rounded-xl bg-amber-50/70 border border-amber-200/70 text-[11px] text-amber-900 flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          {excusedReason ? `Lý do: ${excusedReason}` : 'Đã duyệt đơn xin nghỉ'}
+                        </span>
+                        {multiDayRange && (
+                          <span className="font-mono text-[10px] text-amber-700 shrink-0">
+                            {multiDayRange}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-3 gap-1.5 pt-1">
                       <button
+                        type="button"
                         onClick={() => handleToggleAttendance(student.id, 'PRESENT')}
                         disabled={isAttendanceDisabled}
                         className={`h-[38px] px-2 rounded-xl text-xs md:text-sm font-medium whitespace-nowrap transition-all flex items-center justify-center cursor-pointer ${
@@ -1422,6 +1831,7 @@ export function TeacherPortalView() {
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => handleToggleAttendance(student.id, 'PRESENT_LATE')}
                         disabled={isAttendanceDisabled}
                         className={`h-[38px] px-2 rounded-xl text-xs md:text-sm font-medium whitespace-nowrap transition-all flex items-center justify-center cursor-pointer ${
@@ -1434,15 +1844,18 @@ export function TeacherPortalView() {
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => handleToggleAttendance(student.id, 'ABSENT')}
                         disabled={isAttendanceDisabled}
                         className={`h-[38px] px-2 rounded-xl text-xs md:text-sm font-medium whitespace-nowrap transition-all flex items-center justify-center cursor-pointer ${
-                          student.attendance === 'ABSENT'
+                          isAbsentExcused
+                            ? 'bg-amber-600 text-white shadow-sm font-bold'
+                            : isAbsentUnexcused
                             ? 'bg-rose-500 text-white shadow-sm font-bold'
                             : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
                         }`}
                       >
-                        {t('teacher.btn_absent')}
+                        {isAbsentExcused ? 'Nghỉ có phép' : t('teacher.btn_absent')}
                       </button>
                     </div>
                   </div>

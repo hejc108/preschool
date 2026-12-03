@@ -180,14 +180,19 @@ export interface AbsenceRequest {
   id: string;
   student_id: string;
   student_name?: string;
+  student_code?: string;
+  class_id?: string | null;
+  class_name?: string;
   start_date: string;
   end_date: string;
   reason: string;
   submitted_by: string;
+  submitted_by_name?: string;
   status: AbsenceStatus;
   is_fee_credited: boolean;
   acknowledged_by_teacher?: boolean; // Sprint 2: Teacher acknowledge flag
   submitted_at: string;
+  is_own_child?: boolean;
 }
 
 export type MedicationSlot = 'SLOT_1130' | 'SLOT_1430';
