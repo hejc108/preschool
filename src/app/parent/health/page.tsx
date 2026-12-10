@@ -34,8 +34,8 @@ function ParentHealthContent() {
     studentCode: string;
   }>({
     id: '',
-    name: 'Bé',
-    className: 'Mầm',
+    name: '',
+    className: '',
     studentCode: '',
   });
 
@@ -47,8 +47,8 @@ function ParentHealthContent() {
       try {
         setLoading(true);
         let targetStudentId = studentIdParam || '';
-        let studentName = 'Bé';
-        let studentClassName = 'Mầm';
+        let studentName = '';
+        let studentClassName = '';
         let studentCode = '';
 
         // Resolve linked children securely through server-side session status endpoint
@@ -69,8 +69,8 @@ function ParentHealthContent() {
 
           if (matched) {
             targetStudentId = matched.id;
-            studentName = matched.full_name || 'Bé';
-            studentClassName = matched.class_name || 'Mầm';
+            studentName = matched.full_name || '';
+            studentClassName = matched.class_name || '';
             studentCode = matched.student_code || '';
           }
         }
@@ -130,7 +130,9 @@ function ParentHealthContent() {
           <div className="min-w-0">
             <h1 className="font-bold text-white text-base leading-tight truncate">{t('pwa_health.page_title')}</h1>
             <p className="text-xs text-sky-100 font-medium truncate">
-              {childInfo.name} • {t('pwa_health.class_prefix')} {childInfo.className} {childInfo.studentCode ? `(${childInfo.studentCode})` : ''}
+              {childInfo.name || t('common.child')}
+              {childInfo.className ? ` • ${t('pwa_health.class_prefix')} ${childInfo.className}` : ''}
+              {childInfo.studentCode ? ` (${childInfo.studentCode})` : ''}
             </p>
           </div>
         </div>

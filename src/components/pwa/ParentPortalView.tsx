@@ -89,6 +89,21 @@ const PICKUP_RELATIONSHIP_KEY_MAP: Record<string, string> = {
   'Dì': 'pwa_parent.rel_aunt_maternal',
   'Tài xế': 'pwa_parent.rel_driver',
   'Người quen / Họ hàng': 'pwa_parent.rel_relative',
+  'Mẹ': 'pwa_parent.rel_mother',
+  'Bố': 'pwa_parent.rel_father',
+  'Ba': 'pwa_parent.rel_father',
+  'Cha': 'pwa_parent.rel_father',
+  'Phụ huynh': 'pwa_parent.rel_parent',
+  'Người giám hộ': 'pwa_parent.rel_guardian',
+};
+
+const CHECKOUT_REASON_EN_MAP: Record<string, string> = {
+  'Người thân đón (Đã đối soát khuôn mặt)': 'Authorized relative pickup (Face verified)',
+  'Người thân đón (Đã đối soát khuôn mặt & SĐT)': 'Authorized relative pickup (Face & phone verified)',
+  'Phụ huynh bận công việc đột xuất': 'Parent busy with unexpected work',
+  'Kẹt xe giờ cao điểm': 'Heavy rush-hour traffic',
+  'Đón bé muộn do thời tiết mưa to': 'Late pickup due to heavy rain',
+  'Người thân đón thay (Đã xác minh khuôn mặt)': 'Authorized relative pickup (Face verified)',
 };
 
 const MEAL_TAG_EN_MAP: Record<string, string> = {
@@ -765,13 +780,17 @@ export function ParentPortalView() {
       });
 
     if (selectedChild.checked_out_time) {
+      const displayCheckoutReason =
+        selectedChild.checkout_reason && language === 'en'
+          ? CHECKOUT_REASON_EN_MAP[selectedChild.checkout_reason] || selectedChild.checkout_reason
+          : selectedChild.checkout_reason;
       events.push({
         id: `att-out-${selectedChild.id}`,
         time: selectedChild.checked_out_time,
         title: t('pwa_parent.picked_up_at', { time: selectedChild.checked_out_time }),
         subtitle: `${selectedChild.teacher_name}${
-          selectedChild.checkout_reason
-            ? ` • ${selectedChild.checkout_reason}`
+          displayCheckoutReason
+            ? ` • ${displayCheckoutReason}`
             : t('pwa_parent.safe_handover_suffix')
         }`,
         type: 'CHECKOUT',
@@ -1354,7 +1373,7 @@ export function ParentPortalView() {
                   return (
                     <div
                       key={pickup.id}
-                      className={`p-3.5 border rounded-2xl flex items-center justify-between gap-3 text-xs transition-all overflow-x-hidden min-w-0 ${
+                      className={`p-3.5 border rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs transition-all overflow-x-hidden min-w-0 ${
                         isActive
                           ? 'bg-emerald-50/20 border-emerald-200'
                           : 'bg-slate-50/70 border-slate-200 opacity-75'
@@ -1406,7 +1425,7 @@ export function ParentPortalView() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center justify-end gap-1.5 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/70 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleTogglePickupActive(pickup)}

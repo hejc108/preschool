@@ -232,7 +232,7 @@
   },
   "parent": {
     "app_title": "Cha mẹ bé",
-    "zero_finance_badge": "Zero-Finance View",
+    "zero_finance_badge": "Không hiển thị học phí",
     "child_switcher": "Chọn hồ sơ bé",
     "select_child": "Chọn hồ sơ bé",
     "today_status": "Trạng thái hôm nay",
@@ -429,6 +429,11 @@
     "poster_to_label": "Gửi:",
     "poster_principal": "Hiệu Trưởng",
     "poster_approved_stamp": "ĐÃ DUYỆT",
+    "poster_default_time": "07:30 - Thứ Sáu, 20/11/2026\n(Tức ngày 12 tháng 10 năm Bính Ngọ âm lịch)",
+    "poster_default_loc": "Hội trường Lớn - Trường Mầm non Sương Mai",
+    "poster_default_deadline": "Quý PH vui lòng đưa bé đến trường trước 07:15 • Hotline: 0262.352.1234",
+    "poster_default_row1_label": "Học phí & Bán trú",
+    "poster_default_row2_label": "Quỹ Hội Phụ huynh",
     "audio_pause_aria": "Tạm dừng giọng đọc",
     "audio_play_aria": "Phát giọng đọc thông báo",
     "audio_load_error": "Không thể tải file âm thanh",
@@ -609,7 +614,11 @@
     "rel_uncle_paternal": "Chú",
     "rel_aunt_maternal": "Dì",
     "rel_driver": "Tài xế",
-    "rel_relative": "Người quen / Họ hàng"
+    "rel_relative": "Người quen / Họ hàng",
+    "rel_mother": "Mẹ",
+    "rel_father": "Bố",
+    "rel_parent": "Phụ huynh",
+    "rel_guardian": "Người giám hộ"
   },
   "pwa_teacher": {
     "err_server_connect": "Lỗi kết nối máy chủ",

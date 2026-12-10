@@ -83,32 +83,32 @@ export const AnnouncementPosterCard = forwardRef<HTMLDivElement, AnnouncementPos
       EMBEDDED_BACKGROUNDS[resolvedTemplateId] ||
       '/images/announcements/le-hoi.jpg';
 
-    // Normalize values with fallback
+    // Normalize values with localized fallback
     const effectiveTime =
       timeValue !== undefined && timeValue !== null && timeValue !== ''
         ? timeValue
         : eventTime !== undefined && eventTime !== null && eventTime !== ''
         ? eventTime
-        : '07:30 - Thứ Sáu, 20/11/2026\n(Tức ngày 12 tháng 10 năm Bính Ngọ âm lịch)';
+        : t('pwa_announcements.poster_default_time');
 
     const effectiveLoc =
       locValue !== undefined && locValue !== null && locValue !== ''
         ? locValue
         : location !== undefined && location !== null && location !== ''
         ? location
-        : 'Hội trường Lớn - Trường Mầm non Sương Mai';
+        : t('pwa_announcements.poster_default_loc');
 
     const effectiveDeadline =
       deadlineValue !== undefined && deadlineValue !== null && deadlineValue !== ''
         ? deadlineValue
         : note !== undefined && note !== null && note !== ''
         ? note
-        : 'Quý PH vui lòng đưa bé đến trường trước 07:15 • Hotline: 0262.352.1234';
+        : t('pwa_announcements.poster_default_deadline');
 
     const effectiveTable = tableData || tableRows;
-    const r1Label = effectiveTable?.row1_label || 'Học phí & Bán trú';
+    const r1Label = effectiveTable?.row1_label || t('pwa_announcements.poster_default_row1_label');
     const r1Amt = effectiveTable?.row1_amt || '1.850.000 đ';
-    const r2Label = effectiveTable?.row2_label || 'Quỹ Hội Phụ huynh';
+    const r2Label = effectiveTable?.row2_label || t('pwa_announcements.poster_default_row2_label');
     const r2Amt = effectiveTable?.row2_amt || '200.000 đ';
 
     const resolvedShowSeal =

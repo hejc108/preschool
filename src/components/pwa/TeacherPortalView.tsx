@@ -139,7 +139,27 @@ const PICKUP_REL_KEY_MAP: Record<string, string> = {
   'Dì': 'pwa_parent.rel_aunt_maternal',
   'Tài xế': 'pwa_parent.rel_driver',
   'Người quen / Họ hàng': 'pwa_parent.rel_relative',
+  'Mẹ': 'pwa_parent.rel_mother',
+  'Bố': 'pwa_parent.rel_father',
+  'Ba': 'pwa_parent.rel_father',
+  'Cha': 'pwa_parent.rel_father',
+  'Phụ huynh': 'pwa_parent.rel_parent',
+  'Người giám hộ': 'pwa_parent.rel_guardian',
 };
+
+const CHECKOUT_REASON_EN_MAP: Record<string, string> = {
+  'Người thân đón (Đã đối soát khuôn mặt)': 'Authorized relative pickup (Face verified)',
+  'Người thân đón (Đã đối soát khuôn mặt & SĐT)': 'Authorized relative pickup (Face & phone verified)',
+  'Phụ huynh bận công việc đột xuất': 'Parent busy with unexpected work',
+  'Kẹt xe giờ cao điểm': 'Heavy rush-hour traffic',
+  'Đón bé muộn do thời tiết mưa to': 'Late pickup due to heavy rain',
+  'Người thân đón thay (Đã xác minh khuôn mặt)': 'Authorized relative pickup (Face verified)',
+};
+
+function formatCheckoutReasonDisplay(reason: string, language: string): string {
+  if (language !== 'en' || !reason) return reason;
+  return CHECKOUT_REASON_EN_MAP[reason] || reason;
+}
 
 const jsonFetcher = async (url: string) => {
   const res = await fetch(url);
@@ -2004,17 +2024,17 @@ export function TeacherPortalView() {
 
       {/* --- TAB 2: FAST MEDICATION LOGGER --- */}
       <div className={activeTab === 'MEDICATION' ? 'p-4 space-y-4 flex-1 overflow-y-auto pb-28' : 'hidden'}>
-          <div className="flex items-center justify-between bg-white border border-slate-200 p-3.5 rounded-convent shadow-sm">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm">{t('teacher.med_title')}</h3>
-              <p className="text-xs text-sky-600 font-semibold">{t('teacher.no_photo_rule')}</p>
+          <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 p-3.5 rounded-convent shadow-sm min-w-0">
+            <div className="min-w-0 flex-1">
+              <h3 className="font-bold text-slate-900 text-sm truncate">{t('teacher.med_title')}</h3>
+              <p className="text-xs text-sky-600 font-semibold truncate">{t('teacher.no_photo_rule')}</p>
             </div>
 
             <button
               onClick={() => setShowAddMedModal(true)}
-              className="flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3.5 py-2 rounded-pill shadow transition-all cursor-pointer"
+              className="flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-pill shadow transition-all cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>{t('teacher.btn_add_med')}</span>
             </button>
           </div>
@@ -2357,10 +2377,10 @@ export function TeacherPortalView() {
                 return (
                   <div
                     key={student.id}
-                    className="p-3.5 bg-white border border-slate-200 rounded-convent text-xs shadow-sm space-y-2.5"
+                    className="p-3.5 bg-white border border-slate-200 rounded-convent text-xs shadow-sm space-y-2.5 overflow-x-hidden min-w-0"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         {student.avatar_url ? (
                           <img
                             src={student.avatar_url}
@@ -2372,22 +2392,22 @@ export function TeacherPortalView() {
                             {student.full_name.charAt(0)}
                           </div>
                         )}
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <h4 className="font-bold text-slate-900 text-sm truncate">
                             {student.full_name}
                           </h4>
-                          <span className="text-slate-400 font-mono text-[11px]">
+                          <span className="text-slate-400 font-mono text-[11px] block">
                             {student.student_code}
                           </span>
                           {student.checkoutReason && (
-                            <div className="text-[11px] text-slate-600 font-semibold mt-0.5">
-                              {student.checkoutReason}
+                            <div className="text-[11px] text-slate-600 font-semibold mt-0.5 leading-snug break-words">
+                              {formatCheckoutReasonDisplay(student.checkoutReason, language)}
                             </div>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap shrink-0">
                         {activePickups.length > 0 && (
                           <button
                             type="button"
@@ -2580,24 +2600,30 @@ export function TeacherPortalView() {
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
-                      {st.parents?.map((parent: ParentContact, idx: number) => (
-                        <div
-                          key={idx}
-                          className="p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2"
-                        >
-                          <img
-                            src={parent.avatar_url}
-                            alt={parent.name}
-                            className="w-8 h-8 rounded-full border border-slate-300 object-cover shrink-0"
-                          />
-                          <div className="min-w-0 text-[11px]">
-                            <span className="font-bold block text-slate-800 truncate">{parent.name}</span>
-                            <span className="text-slate-500 block text-[10px]">
-                              {parent.relationship}
-                            </span>
+                      {st.parents?.map((parent: ParentContact, idx: number) => {
+                        const parentRelKey = PICKUP_REL_KEY_MAP[parent.relationship];
+                        const parentRelDisplay = parentRelKey
+                          ? t(parentRelKey)
+                          : parent.relationship;
+                        return (
+                          <div
+                            key={idx}
+                            className="p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 min-w-0"
+                          >
+                            <img
+                              src={parent.avatar_url}
+                              alt={parent.name}
+                              className="w-8 h-8 rounded-full border border-slate-300 object-cover shrink-0"
+                            />
+                            <div className="min-w-0 text-[11px]">
+                              <span className="font-bold block text-slate-800 truncate">{parent.name}</span>
+                              <span className="text-slate-500 block text-[10px] truncate">
+                                {parentRelDisplay}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     <div className="pt-2 border-t border-slate-200 flex gap-2">

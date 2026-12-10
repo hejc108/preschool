@@ -429,6 +429,11 @@
     "poster_to_label": "To:",
     "poster_principal": "Principal",
     "poster_approved_stamp": "APPROVED",
+    "poster_default_time": "07:30 AM - Friday, 20/11/2026",
+    "poster_default_loc": "Main Hall - Mam Non Suong Mai Kindergarten",
+    "poster_default_deadline": "Please arrive before 07:15 AM • School Hotline: 0262.352.1234",
+    "poster_default_row1_label": "Tuition & Boarding Meals",
+    "poster_default_row2_label": "Parent Association Fund",
     "audio_pause_aria": "Pause audio",
     "audio_play_aria": "Play announcement audio",
     "audio_load_error": "Audio file unavailable",
@@ -609,7 +614,11 @@
     "rel_uncle_paternal": "Uncle (Paternal)",
     "rel_aunt_maternal": "Aunt (Maternal)",
     "rel_driver": "Driver",
-    "rel_relative": "Relative / Trusted Adult"
+    "rel_relative": "Relative / Trusted Adult",
+    "rel_mother": "Mother",
+    "rel_father": "Father",
+    "rel_parent": "Parent",
+    "rel_guardian": "Guardian"
   },
   "pwa_teacher": {
     "err_server_connect": "Server connection error",
