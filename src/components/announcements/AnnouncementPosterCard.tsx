@@ -8,6 +8,7 @@
 import React, { forwardRef } from 'react';
 import { CalendarClock, MapPin, Info } from 'lucide-react';
 import { EMBEDDED_BACKGROUNDS } from '@/lib/announcements/posterTemplates';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 export interface AnnouncementPosterCardProps {
   title: string;
@@ -72,6 +73,7 @@ export const AnnouncementPosterCard = forwardRef<HTMLDivElement, AnnouncementPos
     },
     ref
   ) => {
+    const { language, t } = useLanguage();
     // Resolve background image with safe fallback
     const resolvedTemplateId =
       templateId && EMBEDDED_BACKGROUNDS[templateId] ? templateId : 'le-hoi';
@@ -137,14 +139,14 @@ export const AnnouncementPosterCard = forwardRef<HTMLDivElement, AnnouncementPos
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/logo.png"
-              alt="Logo Trường Mầm Non Sương Mai"
+              alt={t('pwa_announcements.poster_school_name')}
               crossOrigin="anonymous"
               className="w-full h-full object-contain rounded-full"
             />
           </div>
           <div className="text-left">
             <h4 className="text-xs font-extrabold tracking-wide uppercase leading-none">
-              Trường Mầm Non Sương Mai
+              {t('pwa_announcements.poster_school_name')}
             </h4>
             <p className="text-[9px] opacity-90 mt-0.5">
               Krông Pắc, Đắk Lắk • 0262.352.1234
@@ -180,7 +182,7 @@ export const AnnouncementPosterCard = forwardRef<HTMLDivElement, AnnouncementPos
                 textShadow: isBgEnabled ? '0 1px 3px rgba(0,0,0,0.4)' : 'none',
               }}
             >
-              {title || '(Chưa nhập tiêu đề)'}
+              {title || t('pwa_announcements.poster_untitled')}
             </h2>
           </div>
 
@@ -238,7 +240,7 @@ export const AnnouncementPosterCard = forwardRef<HTMLDivElement, AnnouncementPos
             style={{ backgroundColor: 'rgba(255, 255, 255, 0.94)' }}
           >
             <p className="text-[10.5px] text-slate-800 font-medium leading-relaxed text-justify line-clamp-5 whitespace-pre-line">
-              {bodyText || '(Chưa nhập nội dung)'}
+              {bodyText || t('pwa_announcements.poster_empty_body')}
             </p>
           </div>
         </div>
@@ -246,14 +248,15 @@ export const AnnouncementPosterCard = forwardRef<HTMLDivElement, AnnouncementPos
         {/* TẦNG 5 & 6: PHẠM VI NHẬN & CON DẤU ĐỎ HIỆU TRƯỞNG */}
         <div className="px-4 pb-3 pt-1 flex items-end justify-between relative z-10">
           <span className="px-2 py-0.5 bg-white/90 backdrop-blur-xs rounded-md text-[9px] font-extrabold text-slate-800 shadow-xs border border-slate-200/80">
-            Gửi: <span>{audience}</span>
+            {t('pwa_announcements.poster_to_label')}{' '}
+            <span>{language === 'en' && audience === 'Toàn trường' ? 'All School' : audience}</span>
           </span>
 
           {resolvedShowSeal && (
             <div className="flex items-center space-x-1.5 bg-white/90 backdrop-blur-xs px-2 py-1 rounded-xl border border-red-200 shadow-xs">
               <div className="text-right">
                 <p className="text-[8px] font-bold text-slate-700 uppercase leading-none">
-                  Hiệu Trưởng
+                  {t('pwa_announcements.poster_principal')}
                 </p>
                 <p
                   className="text-[9px] italic text-red-700 font-bold leading-tight"
@@ -264,7 +267,7 @@ export const AnnouncementPosterCard = forwardRef<HTMLDivElement, AnnouncementPos
               </div>
               <div className="w-8 h-8 rounded-full border border-red-600 flex flex-col items-center justify-center text-red-600 font-extrabold text-[6px] leading-none transform -rotate-12 bg-red-50 shrink-0">
                 <span>SƯƠNG MAI</span>
-                <span className="mt-0.5">ĐÃ DUYỆT</span>
+                <span className="mt-0.5">{t('pwa_announcements.poster_approved_stamp')}</span>
               </div>
             </div>
           )}

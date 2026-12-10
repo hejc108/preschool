@@ -33,8 +33,12 @@ export function classifyWHOGrowthStatus(bmi: number): GrowthStatus {
  * - Đạt chuẩn: "Bình thường"
  * Màu sắc nhẹ nhàng, sư phạm, không dùng màu đỏ gay gắt.
  */
-export function getGrowthStatusDisplay(status: GrowthStatus | string): { text: string; bgClass: string; textClass: string } {
+export function getGrowthStatusDisplay(
+  status: GrowthStatus | string,
+  language: 'vi' | 'en' = 'vi'
+): { text: string; bgClass: string; textClass: string } {
   const normalized = String(status || '').toUpperCase().trim();
+  const isEn = language === 'en';
 
   switch (normalized) {
     case 'UNDERWEIGHT':
@@ -43,7 +47,7 @@ export function getGrowthStatusDisplay(status: GrowthStatus | string): { text: s
     case 'NHẸ CÂN':
     case 'NHẸ CÂN SO VỚI TUỔI':
       return {
-        text: 'Nhẹ cân so với tuổi',
+        text: isEn ? 'Underweight for age' : 'Nhẹ cân so với tuổi',
         bgClass: 'bg-amber-50 border-amber-200',
         textClass: 'text-amber-700',
       };
@@ -55,7 +59,7 @@ export function getGrowthStatusDisplay(status: GrowthStatus | string): { text: s
     case 'NGUY CƠ BÉO PHÌ':
     case 'THỪA CÂN SO VỚI TUỔI':
       return {
-        text: 'Thừa cân so với tuổi',
+        text: isEn ? 'Overweight for age' : 'Thừa cân so với tuổi',
         bgClass: 'bg-orange-50 border-orange-200',
         textClass: 'text-orange-700',
       };
@@ -64,7 +68,7 @@ export function getGrowthStatusDisplay(status: GrowthStatus | string): { text: s
     case 'THỂ TRẠNG CHUẨN WHO':
     default:
       return {
-        text: 'Bình thường',
+        text: isEn ? 'Normal' : 'Bình thường',
         bgClass: 'bg-emerald-50 border-emerald-200',
         textClass: 'text-emerald-700',
       };

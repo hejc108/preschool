@@ -29,6 +29,7 @@ import { AnnouncementPosterCard } from '@/components/announcements/AnnouncementP
 import { AnnouncementAudioPlayer } from '@/components/announcements/AnnouncementAudioPlayer';
 import { NotificationBell } from '@/components/pwa/NotificationBell';
 import { useAutoMarkReadTimer } from '@/lib/announcements/useAutoMarkReadTimer';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 function TeacherAnnouncementsSkeleton() {
   return (
@@ -64,6 +65,7 @@ function DetailSkeleton() {
 }
 
 function TeacherAnnouncementsInner() {
+  const { language, t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedId = searchParams.get('id');
@@ -233,7 +235,7 @@ function TeacherAnnouncementsInner() {
   const handleDownloadPosterPng = async () => {
     if (!posterRef.current || !currentAnnouncement) return;
     try {
-      showToast('Đang xuất ảnh Poster PNG...');
+      showToast(t('pwa_announcements.toast_exporting'));
       const dataUrl = await toPng(posterRef.current, {
         cacheBust: true,
         pixelRatio: 2,
@@ -247,10 +249,10 @@ function TeacherAnnouncementsInner() {
       link.download = `thong-bao-giao-vien-${cleanSlug || 'poster'}.png`;
       link.href = dataUrl;
       link.click();
-      showToast('Đã tải ảnh Poster về điện thoại thành công!');
+      showToast(t('pwa_announcements.toast_exported'));
     } catch (err) {
       console.error('Lỗi xuất PNG:', err);
-      showToast('Không thể xuất ảnh PNG. Vui lòng thử lại!');
+      showToast(t('pwa_announcements.toast_export_error'));
     }
   };
 
@@ -258,17 +260,25 @@ function TeacherAnnouncementsInner() {
   const handleCopyText = async () => {
     if (!currentAnnouncement) return;
     const meta = currentAnnouncement.metadata || {};
-    const textToCopy = `TRƯỜNG MẦM NON SƯƠNG MAI\nTHÔNG BÁO NỘI BỘ: ${currentAnnouncement.title}\n\n${currentAnnouncement.content}\n${
-      meta.time_value ? `\n• Thời gian: ${meta.time_value}` : ''
-    }${meta.location_value ? `\n• Địa điểm: ${meta.location_value}` : ''}${
-      meta.deadline_value ? `\n• Lưu ý: ${meta.deadline_value}` : ''
-    }\n\nBan Giám Hiệu Trường Mầm non Sương Mai`;
+    const headerLine =
+      language === 'en'
+        ? `MAM NON SUONG MAI KINDERGARTEN\nSTAFF NOTICE: ${currentAnnouncement.title}`
+        : `TRƯỜNG MẦM NON SƯƠNG MAI\nTHÔNG BÁO NỘI BỘ: ${currentAnnouncement.title}`;
+    const footerLine =
+      language === 'en'
+        ? `\n\nSchool Board — Mam Non Suong Mai Kindergarten`
+        : `\n\nBan Giám Hiệu Trường Mầm non Sương Mai`;
+    const textToCopy = `${headerLine}\n\n${currentAnnouncement.content}\n${
+      meta.time_value ? `\n• ${t('pwa_announcements.detail_time')}: ${meta.time_value}` : ''
+    }${meta.location_value ? `\n• ${t('pwa_announcements.detail_location')}: ${meta.location_value}` : ''}${
+      meta.deadline_value ? `\n• ${t('pwa_announcements.detail_note')}: ${meta.deadline_value}` : ''
+    }${footerLine}`;
 
     try {
       await navigator.clipboard.writeText(textToCopy);
-      showToast('Đã sao chép nội dung thông báo vào bộ nhớ đệm!');
+      showToast(t('pwa_announcements.toast_copied'));
     } catch {
-      showToast('Không thể sao chép văn bản.');
+      showToast(t('pwa_announcements.toast_copy_error'));
     }
   };
 
@@ -290,10 +300,10 @@ function TeacherAnnouncementsInner() {
           acknowledged: true,
         }),
       });
-      showToast('Giáo viên đã xác nhận đọc và nắm rõ thông báo!');
+      showToast(t('pwa_announcements.toast_confirmed_teacher'));
     } catch (err) {
       console.error('Lỗi xác nhận thông báo:', err);
-      showToast('Không thể gửi xác nhận, vui lòng thử lại.');
+      showToast(t('pwa_announcements.toast_ack_error'));
     }
   };
 
@@ -419,17 +429,17 @@ function TeacherAnnouncementsInner() {
             return (
               <div className="flex-1 flex flex-col bg-slate-50">
                 {/* Header Bar */}
-                <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between shadow-2xs">
+                <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-2xs">
                   <button
                     type="button"
                     onClick={() => router.push('/teacher/announcements')}
                     className="p-1 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center gap-1 shrink-0"
                   >
                     <ArrowLeft className="w-5 h-5 text-slate-700" />
-                    <span className="text-xs font-semibold text-slate-700">Quay lại</span>
+                    <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">{t('pwa_announcements.btn_back')}</span>
                   </button>
 
-                  <div className="flex items-center gap-1.5 max-w-[46%] truncate">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1 justify-center">
                     <span className="text-xs font-bold text-slate-900 truncate">
                       {ann.title}
                     </span>
@@ -441,54 +451,54 @@ function TeacherAnnouncementsInner() {
                       type="button"
                       onClick={handleDownloadPosterPng}
                       className="p-1.5 text-slate-600 hover:text-red-600 hover:bg-slate-100 rounded-lg transition active:scale-95"
-                      title="Tải ảnh Poster (PNG)"
-                      aria-label="Tải ảnh Poster"
+                      title={t('pwa_announcements.btn_download_png_title')}
+                      aria-label={t('pwa_announcements.btn_download_png')}
                     >
                       <Download className="w-4 h-4" />
                     </button>
 
                     {isUrgent ? (
-                      <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-bold rounded shadow-xs">
-                        KHẨN
+                      <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-bold rounded shadow-xs whitespace-nowrap">
+                        {t('pwa_notifications.urgent_badge')}
                       </span>
                     ) : ann.is_read ? (
-                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold rounded-full">
-                        Đã đọc
+                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold rounded-full whitespace-nowrap">
+                        {t('pwa_notifications.read_badge')}
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold rounded-full">
-                        Mới
+                      <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold rounded-full whitespace-nowrap">
+                        {t('pwa_notifications.new_badge')}
                       </span>
                     )}
                   </div>
                 </header>
 
                 {/* Bộ 2 Tab: Xem Poster / Văn bản gốc */}
-                <div className="bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between">
+                <div className="bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setActiveTab('poster')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap ${
                         activeTab === 'poster'
                           ? 'bg-red-50 text-red-600 border border-red-200'
                           : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       <ImageIcon className="w-3.5 h-3.5" />
-                      <span>Xem Poster</span>
+                      <span>{t('pwa_announcements.tab_poster')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveTab('text')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap ${
                         activeTab === 'text'
                           ? 'bg-red-50 text-red-600 border border-red-200'
                           : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      <span>Văn bản gốc</span>
+                      <span>{t('pwa_announcements.tab_text_original')}</span>
                     </button>
                   </div>
 
@@ -496,10 +506,10 @@ function TeacherAnnouncementsInner() {
                     <button
                       type="button"
                       onClick={handleCopyText}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition"
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0"
                     >
                       <Copy className="w-3.5 h-3.5 text-slate-700" />
-                      <span>Sao chép</span>
+                      <span>{t('pwa_announcements.btn_copy_short')}</span>
                     </button>
                   )}
                 </div>
@@ -558,10 +568,10 @@ function TeacherAnnouncementsInner() {
                     <div className="border-b border-slate-100 pb-3">
                       <div className="flex items-center gap-2 mb-1.5">
                         <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded text-[10px] font-bold">
-                          {ann.category || 'Thông báo nội bộ'}
+                          {ann.category || t('pwa_announcements.category_internal')}
                         </span>
                         <span className="text-[11px] text-slate-400">
-                          {new Date(ann.created_at || '').toLocaleDateString('vi-VN')}
+                          {new Date(ann.created_at || '').toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN')}
                         </span>
                       </div>
                       <h1 className="text-base font-bold text-slate-900 leading-snug">
@@ -579,7 +589,7 @@ function TeacherAnnouncementsInner() {
                         <div className="flex items-start gap-2">
                           <CalendarClock className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                           <div>
-                            <span className="font-bold text-slate-900">Thời gian: </span>
+                            <span className="font-bold text-slate-900">{t('pwa_announcements.detail_time')}: </span>
                             <span className="text-slate-700 whitespace-pre-line">{timeVal}</span>
                           </div>
                         </div>
@@ -588,7 +598,7 @@ function TeacherAnnouncementsInner() {
                         <div className="flex items-start gap-2">
                           <MapPin className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                           <div>
-                            <span className="font-bold text-slate-900">Địa điểm: </span>
+                            <span className="font-bold text-slate-900">{t('pwa_announcements.detail_location')}: </span>
                             <span className="text-slate-700">{locVal}</span>
                           </div>
                         </div>
@@ -597,14 +607,14 @@ function TeacherAnnouncementsInner() {
                         <div className="flex items-start gap-2">
                           <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                           <div>
-                            <span className="font-bold text-slate-900">Lưu ý: </span>
+                            <span className="font-bold text-slate-900">{t('pwa_announcements.detail_note')}: </span>
                             <span className="text-slate-700">{deadlineVal}</span>
                           </div>
                         </div>
                       )}
                       {tableVal && (
                         <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
-                          <span className="font-bold text-slate-900 block">Bảng chi tiết:</span>
+                          <span className="font-bold text-slate-900 block">{t('pwa_announcements.detail_table')}</span>
                           {tableVal.row1_label && (
                             <div className="flex justify-between py-0.5">
                               <span className="text-slate-600">{tableVal.row1_label}</span>
@@ -625,9 +635,9 @@ function TeacherAnnouncementsInner() {
                       )}
                     </div>
 
-                    <div className="pt-2 text-[11px] text-slate-500 flex items-center justify-between">
-                      <span>Phạm vi nhận: {audienceVal}</span>
-                      <span className="font-semibold text-slate-700">Ban Giám Hiệu Sương Mai</span>
+                    <div className="pt-2 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                      <span>{t('pwa_announcements.detail_scope', { audience: language === 'en' && audienceVal === 'Toàn trường' ? 'All School' : audienceVal })}</span>
+                      <span className="font-semibold text-slate-700">{t('pwa_announcements.school_board_short')}</span>
                     </div>
                   </div>
                 </div>
@@ -638,7 +648,7 @@ function TeacherAnnouncementsInner() {
                     {isConfirmed ? (
                       <div className="w-full py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 shadow-2xs">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>Giáo viên đã xác nhận đọc và nắm rõ thông báo</span>
+                        <span>{t('pwa_announcements.teacher_ack_done')}</span>
                       </div>
                     ) : (
                       <button
@@ -649,8 +659,8 @@ function TeacherAnnouncementsInner() {
                         <Check className="w-4 h-4" />
                         <span>
                           {categoryLower.includes('giấy mời') || categoryLower.includes('dã ngoại')
-                            ? 'Xác nhận tham gia & Đồng ý'
-                            : 'Tôi đã đọc & Nắm rõ thông tin này'}
+                            ? t('pwa_announcements.btn_confirm_join')
+                            : t('pwa_announcements.btn_confirm_read_teacher_info')}
                         </span>
                       </button>
                     )}
@@ -661,13 +671,13 @@ function TeacherAnnouncementsInner() {
           })()
         ) : (
           <div className="p-8 text-center space-y-3">
-            <p className="text-sm font-bold text-slate-700">Không tìm thấy thông báo này</p>
+            <p className="text-sm font-bold text-slate-700">{t('pwa_announcements.not_found')}</p>
             <Link
               href="/teacher/announcements"
               prefetch={false}
               className="inline-block px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-xl"
             >
-              Quay lại danh sách
+              {t('pwa_announcements.btn_back_list')}
             </Link>
           </div>
         )
@@ -677,21 +687,21 @@ function TeacherAnnouncementsInner() {
         /* ===================================================================== */
         <div className="flex-1 flex flex-col">
           {/* Header Bar */}
-          <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs">
-            <div className="flex items-center gap-2">
+          <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2 shadow-2xs">
+            <div className="flex items-center gap-2 min-w-0">
               <Link
                 href="/teacher"
                 prefetch={false}
-                className="p-1 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100 transition"
+                className="p-1 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100 transition shrink-0"
               >
                 <ArrowLeft className="w-5 h-5 text-slate-700" />
               </Link>
-              <h1 className="text-sm font-bold text-slate-900">Thông báo Ban Giám Hiệu</h1>
+              <h1 className="text-sm font-bold text-slate-900 truncate">{t('pwa_announcements.list_title_teacher')}</h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 bg-red-100 text-red-700 font-bold text-xs rounded-full">
-                  {unreadCount} chưa đọc
+                <span className="px-2 py-0.5 bg-red-100 text-red-700 font-bold text-xs rounded-full whitespace-nowrap">
+                  {t('pwa_announcements.unread_header', { count: unreadCount })}
                 </span>
               )}
               <NotificationBell portalRole="TEACHER" />
@@ -704,35 +714,35 @@ function TeacherAnnouncementsInner() {
               <button
                 type="button"
                 onClick={() => setSelectedFilter('ALL')}
-                className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition text-center ${
+                className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition text-center whitespace-nowrap ${
                   selectedFilter === 'ALL'
                     ? 'bg-red-50 text-red-600 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Tất cả ({announcements.length})
+                {t('pwa_announcements.tab_all_count', { count: announcements.length })}
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedFilter('UNREAD')}
-                className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition text-center ${
+                className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition text-center whitespace-nowrap ${
                   selectedFilter === 'UNREAD'
                     ? 'bg-red-50 text-red-600 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Chưa đọc ({unreadCount})
+                {t('pwa_announcements.tab_unread_count', { count: unreadCount })}
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedFilter('READ')}
-                className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition text-center ${
+                className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition text-center whitespace-nowrap ${
                   selectedFilter === 'READ'
                     ? 'bg-red-50 text-red-600 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Đã đọc ({announcements.length - unreadCount})
+                {t('pwa_announcements.tab_read_count', { count: announcements.length - unreadCount })}
               </button>
             </div>
 
@@ -741,7 +751,7 @@ function TeacherAnnouncementsInner() {
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Tìm tiêu đề, nội dung thông báo..."
+                placeholder={t('pwa_announcements.search_placeholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 shadow-2xs"
@@ -762,11 +772,11 @@ function TeacherAnnouncementsInner() {
             ) : sortedAndFilteredList.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2 my-4">
                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-                <p className="text-sm font-bold text-slate-800">Không có thông báo phù hợp</p>
+                <p className="text-sm font-bold text-slate-800">{t('pwa_announcements.empty_title')}</p>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto">
                   {selectedFilter === 'UNREAD'
-                    ? 'Quý Thầy Cô đã đọc hết tất cả thông báo mới từ Nhà trường.'
-                    : 'Không tìm thấy thông báo nào theo từ khóa tìm kiếm.'}
+                    ? t('pwa_announcements.empty_unread_teacher')
+                    : t('pwa_announcements.empty_search')}
                 </p>
               </div>
             ) : (
@@ -792,23 +802,23 @@ function TeacherAnnouncementsInner() {
                         <div className="flex items-center gap-1.5">
                           {isUrgent ? (
                             <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-bold rounded shadow-2xs">
-                              KHẨN
+                              {t('pwa_notifications.urgent_badge')}
                             </span>
                           ) : (
                             <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold rounded">
-                              {item.category || 'Thông báo nội bộ'}
+                              {item.category || t('pwa_announcements.category_internal')}
                             </span>
                           )}
 
                           {!isRead && !isUrgent && (
                             <span className="px-1.5 py-0.2 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-full">
-                              MỚI
+                              {t('pwa_notifications.new_badge')}
                             </span>
                           )}
 
                           {isRead && (
                             <span className="px-1.5 py-0.2 bg-slate-100 text-slate-500 text-[9px] font-medium rounded">
-                              Đã đọc
+                              {t('pwa_notifications.read_badge')}
                             </span>
                           )}
                         </div>
@@ -818,7 +828,7 @@ function TeacherAnnouncementsInner() {
                             <Volume2 className="w-3 h-3 text-indigo-500" />
                           )}
                           <span>
-                            {new Date(item.created_at || '').toLocaleDateString('vi-VN')}
+                            {new Date(item.created_at || '').toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN')}
                           </span>
                         </div>
                       </div>

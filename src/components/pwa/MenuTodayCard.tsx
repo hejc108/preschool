@@ -17,9 +17,11 @@ import {
 import { MealCategory, MenuCycleResolution, WeeklyMenu } from '@/lib/types/schema';
 import {
   checkDishAllergen,
+  formatMenuCycleDisplay,
   MEAL_TYPE_ORDER,
   resolveMenuCycleContext,
 } from '@/lib/utils/menuHelper';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 export interface MenuTodayCardProps {
   /** Response payload returned by GET /api/admin/menu */
@@ -95,9 +97,8 @@ function MealThumbnail({ meal, fallbackIcon, alt }: MealThumbnailProps) {
 
 interface SessionConfig {
   sessionKey: 'BREAKFAST' | 'LUNCH' | 'SNACK';
-  title: string;
+  titleKey: string;
   timeSlot: string;
-  sessionBadge: string;
   badgeBg: string;
   badgeText: string;
   badgeBorder: string;
@@ -107,9 +108,8 @@ interface SessionConfig {
 const SESSION_META: Record<string, SessionConfig> = {
   BREAKFAST: {
     sessionKey: 'BREAKFAST',
-    title: 'Bữa sáng',
+    titleKey: 'pwa_menu.session_breakfast',
     timeSlot: '07:30',
-    sessionBadge: 'Sáng',
     badgeBg: 'bg-amber-100',
     badgeText: 'text-amber-800',
     badgeBorder: 'border-amber-200',
@@ -117,9 +117,8 @@ const SESSION_META: Record<string, SessionConfig> = {
   },
   LUNCH: {
     sessionKey: 'LUNCH',
-    title: 'Bữa trưa',
+    titleKey: 'pwa_menu.session_lunch',
     timeSlot: '11:00',
-    sessionBadge: 'Trưa',
     badgeBg: 'bg-emerald-100',
     badgeText: 'text-emerald-800',
     badgeBorder: 'border-emerald-200',
@@ -127,9 +126,8 @@ const SESSION_META: Record<string, SessionConfig> = {
   },
   SNACK: {
     sessionKey: 'SNACK',
-    title: 'Bữa xế',
+    titleKey: 'pwa_menu.session_snack',
     timeSlot: '14:15',
-    sessionBadge: 'Xế',
     badgeBg: 'bg-orange-100',
     badgeText: 'text-orange-800',
     badgeBorder: 'border-orange-200',
@@ -138,29 +136,29 @@ const SESSION_META: Record<string, SessionConfig> = {
 };
 
 /** Clean dish sub-labels without repetitive prefixes */
-const DISH_ROLE_LABEL: Record<MealCategory, { roleLabel: string; chipBg: string; chipText: string }> = {
+const DISH_ROLE_LABEL: Record<MealCategory, { roleKey: string; chipBg: string; chipText: string }> = {
   BREAKFAST: {
-    roleLabel: 'Chính',
+    roleKey: 'pwa_menu.role_main',
     chipBg: 'bg-amber-50',
     chipText: 'text-amber-700',
   },
   LUNCH_MAIN: {
-    roleLabel: 'Chính',
+    roleKey: 'pwa_menu.role_main',
     chipBg: 'bg-emerald-50',
     chipText: 'text-emerald-700',
   },
   LUNCH_SOUP: {
-    roleLabel: 'Canh',
+    roleKey: 'pwa_menu.role_soup',
     chipBg: 'bg-teal-50',
     chipText: 'text-teal-700',
   },
   DESSERT: {
-    roleLabel: 'Tráng miệng',
+    roleKey: 'pwa_menu.role_dessert',
     chipBg: 'bg-rose-50',
     chipText: 'text-rose-700',
   },
   AFTERNOON_SNACK: {
-    roleLabel: 'Phụ',
+    roleKey: 'pwa_menu.role_snack',
     chipBg: 'bg-orange-50',
     chipText: 'text-orange-700',
   },
@@ -181,6 +179,7 @@ export function MenuTodayCard({
   collapsible = false,
   defaultCollapsed = false,
 }: MenuTodayCardProps) {
+  const { language, t } = useLanguage();
   const [isCollapsed, setIsCollapsed] = useState<boolean>(defaultCollapsed);
 
   const cycleResolution: MenuCycleResolution = useMemo(() => {
@@ -189,6 +188,11 @@ export function MenuTodayCard({
     }
     return resolveMenuCycleContext();
   }, [menuPayload]);
+
+  const cycleDisplay = useMemo(
+    () => formatMenuCycleDisplay(cycleResolution, language),
+    [cycleResolution, language]
+  );
 
   const todayMeals: WeeklyMenu[] = useMemo(() => {
     if (!menuPayload?.has_db) return [];
@@ -233,17 +237,19 @@ export function MenuTodayCard({
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <Utensils className="w-4 h-4 text-teal-600 shrink-0" />
             <h3 className="font-bold text-teal-950 text-base sm:text-lg leading-tight truncate">
-              Thực đơn hôm nay
+              {t('pwa_menu.today_title')}
             </h3>
-            <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-teal-50 text-teal-800 border border-teal-200/80 shrink-0">
-              {cycleResolution.short_display_label}
+            <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-teal-50 text-teal-800 border border-teal-200/80 shrink-0 whitespace-nowrap">
+              {cycleDisplay.shortDisplayLabel}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-slate-500 min-w-0">
             <CalendarDays className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span className="truncate">
-              {cycleResolution.weekday_vi}, ngày {cycleResolution.effective_date_formatted}
+              {language === 'en'
+                ? `${cycleDisplay.weekdayLabel}, ${cycleResolution.effective_date_formatted}`
+                : `${cycleDisplay.weekdayLabel}, ngày ${cycleResolution.effective_date_formatted}`}
             </span>
           </div>
         </div>
@@ -253,7 +259,7 @@ export function MenuTodayCard({
             href={fullViewHref}
             className="text-xs sm:text-[13px] text-teal-700 hover:text-teal-900 font-bold flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-xl hover:bg-teal-50 transition min-h-[36px]"
           >
-            <span>Xem 4 tuần</span>
+            <span>{t('pwa_menu.view_4_weeks')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
 
@@ -261,9 +267,9 @@ export function MenuTodayCard({
             <button
               type="button"
               onClick={() => setIsCollapsed((prev) => !prev)}
-              aria-label={isCollapsed ? 'Mở rộng thực đơn hôm nay' : 'Thu gọn thực đơn hôm nay'}
+              aria-label={isCollapsed ? t('pwa_menu.expand_aria') : t('pwa_menu.collapse_aria')}
               className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 flex items-center justify-center text-slate-600 transition cursor-pointer shrink-0"
-              title={isCollapsed ? 'Mở rộng thực đơn' : 'Thu gọn thực đơn'}
+              title={isCollapsed ? t('pwa_menu.expand_title') : t('pwa_menu.collapse_title')}
             >
               {isCollapsed ? (
                 <ChevronDown className="w-4 h-4" />
@@ -280,11 +286,11 @@ export function MenuTodayCard({
         <div className="p-3 bg-amber-50/80 border border-amber-200/80 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[13px]">
           <span className="font-semibold text-amber-900 flex items-center gap-1.5 min-w-0">
             <Moon className="w-4 h-4 text-amber-600 shrink-0" />
-            <span className="truncate">{cycleResolution.weekend_notice || 'Trường nghỉ cuối tuần'}</span>
+            <span className="truncate">{cycleDisplay.weekendNotice || t('pwa_menu.weekend_closed')}</span>
           </span>
-          {cycleResolution.preview_label && (
+          {cycleDisplay.previewLabel && (
             <span className="px-2.5 py-0.5 rounded-full bg-white border border-amber-300 text-amber-900 font-bold text-xs shrink-0">
-              {cycleResolution.preview_label}
+              {cycleDisplay.previewLabel}
             </span>
           )}
         </div>
@@ -295,18 +301,18 @@ export function MenuTodayCard({
         <button
           type="button"
           onClick={() => setIsCollapsed(false)}
-          className="w-full py-2.5 px-3 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 rounded-xl flex items-center justify-between text-xs sm:text-[13px] transition cursor-pointer text-left"
+          className="w-full py-2.5 px-3 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 rounded-xl flex items-center justify-between gap-2 text-xs sm:text-[13px] transition cursor-pointer text-left"
         >
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
             <span className="font-semibold text-slate-700 truncate">
               {todayMeals.length > 0
-                ? `${todayMeals.length} món ăn đã lên lịch (Bấm để xem chi tiết)`
-                : 'Nhà trường đang cập nhật thực đơn'}
+                ? t('pwa_menu.dishes_scheduled', { count: todayMeals.length })
+                : t('pwa_menu.updating_short')}
             </span>
           </div>
-          <span className="text-teal-700 font-bold flex items-center gap-1 shrink-0">
-            Mở rộng <ChevronDown className="w-3.5 h-3.5" />
+          <span className="text-teal-700 font-bold flex items-center gap-1 shrink-0 whitespace-nowrap">
+            {t('pwa_menu.expand_btn')} <ChevronDown className="w-3.5 h-3.5" />
           </span>
         </button>
       )}
@@ -317,7 +323,7 @@ export function MenuTodayCard({
           {todayMeals.length === 0 ? (
             <div className="py-5 px-3 text-center bg-amber-50/30 border border-dashed border-amber-200/80 rounded-xl">
               <p className="text-[13px] sm:text-sm font-semibold text-slate-600">
-                Nhà trường đang cập nhật thực đơn dinh dưỡng hôm nay
+                {t('pwa_menu.updating_today')}
               </p>
             </div>
           ) : (
@@ -333,7 +339,7 @@ export function MenuTodayCard({
                         className={`inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-bold px-3 py-1 rounded-full border ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder} shrink-0`}
                       >
                         <SessionIcon className="w-3.5 h-3.5" />
-                        <span>{meta.title}</span>
+                        <span>{t(meta.titleKey)}</span>
                         <span className="opacity-70 font-mono text-xs font-semibold">• {meta.timeSlot}</span>
                       </span>
                       <div className="h-px bg-slate-100 flex-1 min-w-0" />
@@ -343,13 +349,13 @@ export function MenuTodayCard({
                     <div className="space-y-2">
                       {meals.map((meal) => {
                         const dishRole = DISH_ROLE_LABEL[meal.meal_type as MealCategory] || {
-                          roleLabel: 'Món ăn',
+                          roleKey: 'pwa_menu.role_dish',
                           chipBg: 'bg-slate-50',
                           chipText: 'text-slate-700',
                         };
 
                         const allergenCheck = studentAllergies
-                          ? checkDishAllergen(meal.dish_name, meal.allergens, studentAllergies)
+                          ? checkDishAllergen(meal.dish_name, meal.allergens, studentAllergies, language)
                           : { hasAllergen: false };
 
                         return (
@@ -374,13 +380,13 @@ export function MenuTodayCard({
                                 <span
                                   className={`text-xs px-2.5 py-0.5 rounded-md font-bold whitespace-nowrap ${dishRole.chipBg} ${dishRole.chipText} shrink-0`}
                                 >
-                                  {dishRole.roleLabel}
+                                  {t(dishRole.roleKey)}
                                 </span>
 
                                 {allergenCheck.hasAllergen && (
                                   <span className="px-2.5 py-0.5 bg-rose-100 text-rose-800 border border-rose-300 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 whitespace-nowrap">
                                     <AlertCircle className="w-3 h-3 text-rose-600 shrink-0" />
-                                    <span>{allergenCheck.warningLabel || 'Cảnh báo dị ứng'}</span>
+                                    <span>{allergenCheck.warningLabel || t('pwa_menu.allergy_warning')}</span>
                                   </span>
                                 )}
                               </div>

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { getGrowthStatusDisplay } from '@/lib/utils/healthHelper';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { NotificationBell } from '@/components/pwa/NotificationBell';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 interface ChildHealthDetail {
   id: string;
@@ -22,6 +23,7 @@ interface ChildHealthDetail {
 }
 
 function ParentHealthContent() {
+  const { language, t } = useLanguage();
   const searchParams = useSearchParams();
   const studentIdParam = searchParams.get('student_id');
 
@@ -104,38 +106,38 @@ function ParentHealthContent() {
 
   const latest = records.length > 0 ? records[records.length - 1] : null;
   const displayInfo = latest?.growth_status
-    ? getGrowthStatusDisplay(latest.growth_status as any)
+    ? getGrowthStatusDisplay(latest.growth_status as any, language)
     : null;
 
   const termsList = [
-    { term: 'Q1', label: 'Quý 1 (Đầu năm học - Tháng 9)' },
-    { term: 'Q2', label: 'Quý 2 (Tháng 12)' },
-    { term: 'Q3', label: 'Quý 3 (Tháng 3)' },
-    { term: 'Q4', label: 'Quý 4 (Cuối năm - Tháng 5)' },
+    { term: 'Q1', label: t('pwa_health.q1_label') },
+    { term: 'Q2', label: t('pwa_health.q2_label') },
+    { term: 'Q3', label: t('pwa_health.q3_label') },
+    { term: 'Q4', label: t('pwa_health.q4_label') },
   ];
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col max-w-md mx-auto border-x border-slate-200 shadow-2xl font-sans pb-10">
       {/* Top Header */}
-      <header className="p-4 bg-sky-600 text-white flex items-center justify-between sticky top-0 z-20 shadow-md">
-        <div className="flex items-center gap-3">
+      <header className="p-4 bg-sky-600 text-white flex items-center justify-between gap-2 sticky top-0 z-20 shadow-md">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <Link
             href="/parent"
             className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
           >
             <ChevronLeft className="w-5 h-5" />
           </Link>
-          <div>
-            <h1 className="font-bold text-white text-base leading-tight">Sổ Theo Dõi Thể Trạng Định Kỳ</h1>
-            <p className="text-xs text-sky-100 font-medium">
-              {childInfo.name} • Lớp {childInfo.className} {childInfo.studentCode ? `(${childInfo.studentCode})` : ''}
+          <div className="min-w-0">
+            <h1 className="font-bold text-white text-base leading-tight truncate">{t('pwa_health.page_title')}</h1>
+            <p className="text-xs text-sky-100 font-medium truncate">
+              {childInfo.name} • {t('pwa_health.class_prefix')} {childInfo.className} {childInfo.studentCode ? `(${childInfo.studentCode})` : ''}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <NotificationBell portalRole="PARENT" />
-          <LanguageSwitcher />
+          <LanguageSwitcher compact />
         </div>
       </header>
 
@@ -144,22 +146,22 @@ function ParentHealthContent() {
         {loading ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm space-y-3">
             <RefreshCw className="w-6 h-6 animate-spin text-emerald-600 mx-auto" />
-            <p className="text-xs text-slate-500 font-medium">Đang tải dữ liệu sổ sức khỏe...</p>
+            <p className="text-xs text-slate-500 font-medium">{t('pwa_health.loading')}</p>
           </div>
         ) : latest && (latest.weight_kg !== null || latest.height_cm !== null) ? (
           <>
             {/* 1. LATEST WHO GROWTH SUMMARY CARD */}
             <div className={`p-4 rounded-2xl border shadow-sm space-y-3 ${displayInfo?.bgClass || 'bg-emerald-50/50 border-emerald-200'}`}>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-                  <Activity className="w-4 h-4 text-emerald-600" />
-                  <span>
-                    Chỉ số đợt gần nhất (Đợt: {latest.term} • {latest.academic_year})
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 min-w-0">
+                  <Activity className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="truncate">
+                    {t('pwa_health.latest_term', { term: latest.term, year: latest.academic_year })}
                   </span>
                 </span>
                 {displayInfo && (
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold border ${displayInfo.bgClass} ${displayInfo.textClass}`}
+                    className={`px-3 py-1 rounded-full text-xs font-bold border shrink-0 whitespace-nowrap ${displayInfo.bgClass} ${displayInfo.textClass}`}
                   >
                     {displayInfo.text}
                   </span>
@@ -169,7 +171,7 @@ function ParentHealthContent() {
               <div className="grid grid-cols-3 gap-2 text-center pt-1">
                 <div className="bg-white/90 p-3 rounded-xl border border-slate-200/80 shadow-2xs">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                    📏 Chiều cao
+                    📏 {t('pwa_health.height')}
                   </span>
                   <span className="text-base font-extrabold text-slate-900 font-mono">
                     {latest.height_cm !== null && latest.height_cm !== undefined ? `${latest.height_cm} cm` : '--'}
@@ -178,7 +180,7 @@ function ParentHealthContent() {
 
                 <div className="bg-white/90 p-3 rounded-xl border border-slate-200/80 shadow-2xs">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                    ⚖️ Cân nặng
+                    ⚖️ {t('pwa_health.weight')}
                   </span>
                   <span className="text-base font-extrabold text-slate-900 font-mono">
                     {latest.weight_kg !== null && latest.weight_kg !== undefined ? `${latest.weight_kg} kg` : '--'}
@@ -187,7 +189,7 @@ function ParentHealthContent() {
 
                 <div className="bg-white/90 p-3 rounded-xl border border-slate-200/80 shadow-2xs">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                    Chỉ số BMI
+                    {t('pwa_health.bmi')}
                   </span>
                   <span className="text-base font-extrabold text-emerald-700 font-mono">
                     {latest.bmi > 0 ? latest.bmi : '--'}
@@ -198,19 +200,19 @@ function ParentHealthContent() {
               {latest.measured_date && (
                 <div className="text-[11px] text-slate-500 flex items-center gap-1 pt-1">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Ngày ghi nhận số liệu: {latest.measured_date}</span>
+                  <span>{t('pwa_health.measured_on', { date: latest.measured_date })}</span>
                 </div>
               )}
             </div>
 
             {/* 2. QUARTERLY GROWTH PROGRESS TIMELINE */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                  <TrendingUp className="w-4 h-4 text-emerald-600" />
-                  <span>Tiến Trình Tăng Trưởng Theo Quý</span>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 gap-2">
+                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5 min-w-0">
+                  <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="truncate">{t('pwa_health.quarterly_title')}</span>
                 </h3>
-                <span className="text-[10px] text-slate-400 font-mono">Chuẩn WHO</span>
+                <span className="text-[10px] text-slate-400 font-mono shrink-0">{t('pwa_health.who_standard')}</span>
               </div>
 
               <div className="space-y-3">
@@ -223,29 +225,29 @@ function ParentHealthContent() {
                   return (
                     <div
                       key={tObj.term}
-                      className="p-3 border border-slate-200 rounded-xl bg-slate-50/80 flex items-center justify-between text-xs"
+                      className="p-3 border border-slate-200 rounded-xl bg-slate-50/80 flex items-center justify-between gap-2 text-xs"
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
+                          className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                             hasData ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400'
                           }`}
                         >
                           {tObj.term}
                         </div>
-                        <div>
-                          <h4 className="font-bold text-slate-900">{tObj.label}</h4>
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-slate-900 truncate">{tObj.label}</h4>
                           {hasData ? (
                             <span className="text-[11px] text-slate-500 font-mono">
-                              Đo ngày: {rec?.measured_date || 'Đầu năm'}
+                              {t('pwa_health.measured_date_short', { date: rec?.measured_date || t('pwa_health.start_of_year') })}
                             </span>
                           ) : (
-                            <span className="text-[11px] text-slate-400 italic">Chờ đo định kỳ --</span>
+                            <span className="text-[11px] text-slate-400 italic">{t('pwa_health.pending_check')}</span>
                           )}
                         </div>
                       </div>
 
-                      <div>
+                      <div className="shrink-0">
                         {hasData ? (
                           <div className="text-right font-mono font-bold text-slate-800">
                             <div>
@@ -272,7 +274,7 @@ function ParentHealthContent() {
               <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2">
                 <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  Nhận Xét Y Tế Lâm Sàng Từ Nhà Trường
+                  {t('pwa_health.clinical_notes')}
                 </h4>
                 <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100 italic">
                   &quot;{latest.notes}&quot;
@@ -287,10 +289,10 @@ function ParentHealthContent() {
               <Activity className="w-6 h-6" />
             </div>
             <h3 className="font-bold text-slate-800 text-sm">
-              Nhà trường đang cập nhật số liệu khám sức khỏe đợt này
+              {t('pwa_health.empty_title')}
             </h3>
             <p className="text-slate-500 text-xs leading-relaxed max-w-xs mx-auto">
-              Số liệu chiều cao, cân nặng và chỉ số BMI của bé sẽ tự động hiển thị tại đây sau khi cán bộ y tế trường hoàn tất đợt khám định kỳ.
+              {t('pwa_health.empty_desc')}
             </p>
           </div>
         )}

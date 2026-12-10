@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { MobilePortalRole, useActiveRole } from '@/components/auth/ActiveRoleContext';
 import { useRoleRealtimeSync } from '@/lib/hooks/useRoleRealtimeSync';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 import {
   playNotificationSound,
   getChimedAnnouncementIds,
@@ -45,7 +46,7 @@ const announcementsFetcher = async (url: string) => {
   return res.json();
 };
 
-const formatDate = (dateStr?: string) => {
+const formatDate = (dateStr?: string, todayLabel?: (time: string) => string) => {
   if (!dateStr) return '';
   try {
     const d = new Date(dateStr);
@@ -55,7 +56,8 @@ const formatDate = (dateStr?: string) => {
       d.getMonth() === now.getMonth() &&
       d.getFullYear() === now.getFullYear();
     if (isToday) {
-      return `Hôm nay ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      return todayLabel ? todayLabel(timeStr) : `Hôm nay ${timeStr}`;
     }
     return `${d.getDate()}/${d.getMonth() + 1}`;
   } catch {
@@ -69,6 +71,7 @@ const formatDate = (dateStr?: string) => {
  * so Teacher and Parent reads/feeds stay completely isolated.
  */
 export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRole }) {
+  const { language, t } = useLanguage();
   const { activeRole, serverSyncedRole, profileId, email, waitForRoleSync, pushStatus, enableNotifications } =
     useActiveRole();
   const userIdentifier = profileId || email || 'default';
@@ -137,7 +140,7 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
           ) {
             seenIdsRef.current.add(record.id);
             try {
-              new Notification(record.title || 'Thông báo mới', {
+              new Notification(record.title || t('pwa_notifications.new_notice_fallback'), {
                 body: record.content || '',
                 icon: '/icons/icon-192x192.png',
                 tag: `suongmai-${portalRole.toLowerCase()}-${record.id}`,
@@ -210,43 +213,43 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
     return (
       <section className="text-xs space-y-2">
         {/* Tiêu đề khối + Xem tất cả */}
-        <div className="flex items-center justify-between px-0.5">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
-            <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-              Thông báo từ Nhà trường
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse shrink-0" />
+            <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wide truncate">
+              {t('pwa_notifications.strip_parent_title')}
             </h2>
             {homeUnreadList.length > 0 && (
-              <span className="px-1.5 py-0.2 bg-red-100 text-red-700 text-[10px] font-bold rounded-full">
-                {homeUnreadList.length} mới
+              <span className="px-1.5 py-0.2 bg-red-100 text-red-700 text-[10px] font-bold rounded-full whitespace-nowrap shrink-0">
+                {t('pwa_notifications.strip_new_count', { count: homeUnreadList.length })}
               </span>
             )}
           </div>
           <Link
             href="/parent/announcements"
             prefetch={false}
-            className="text-[11px] font-semibold text-red-600 hover:text-red-700 flex items-center gap-0.5 transition"
+            className="text-[11px] font-semibold text-red-600 hover:text-red-700 flex items-center gap-0.5 transition whitespace-nowrap shrink-0"
           >
-            <span>Xem tất cả ({announcements.length})</span>
+            <span>{t('pwa_notifications.strip_view_all', { count: announcements.length })}</span>
             <ChevronRight className="w-3 h-3" />
           </Link>
         </div>
 
         {/* Trạng thái 0 thông báo chưa đọc: Co thành 1 thanh thông thái tinh giản */}
         {homeUnreadList.length === 0 ? (
-          <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between shadow-2xs">
+          <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between shadow-2xs gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span className="text-xs font-medium text-emerald-900 truncate">
-                Đã xem hết thông báo mới từ Nhà trường
+                {t('pwa_notifications.strip_all_seen')}
               </span>
             </div>
             <Link
               href="/parent/announcements"
               prefetch={false}
-              className="text-[11px] font-bold text-emerald-700 hover:underline shrink-0 ml-2"
+              className="text-[11px] font-bold text-emerald-700 hover:underline shrink-0 whitespace-nowrap"
             >
-              Xem lại ({announcements.length})
+              {t('pwa_notifications.strip_review', { count: announcements.length })}
             </Link>
           </div>
         ) : homeUnreadList.length === 1 ? (
@@ -267,23 +270,23 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     {isUrgent ? (
-                      <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-bold rounded shadow-2xs">
-                        KHẨN
+                      <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-bold rounded shadow-2xs shrink-0">
+                        {t('pwa_notifications.urgent_badge')}
                       </span>
                     ) : (
-                      <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold rounded">
-                        {item.category || 'Thông báo'}
+                      <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold rounded truncate">
+                        {item.category || t('pwa_notifications.category_default')}
                       </span>
                     )}
                     {!isUrgent && (
-                      <span className="px-1.5 py-0.2 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-full">
-                        MỚI
+                      <span className="px-1.5 py-0.2 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-full shrink-0">
+                        {t('pwa_notifications.new_badge')}
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 text-[10px] text-slate-400">
+                  <div className="flex items-center gap-1 text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
                     {hasAudio && (
                       <span className="inline-flex items-center gap-0.5 text-indigo-600 font-medium">
                         <Volume2 className="w-3 h-3 text-indigo-500 animate-pulse" />
@@ -291,7 +294,7 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
                       </span>
                     )}
                     <span>•</span>
-                    <span>{formatDate(item.created_at)}</span>
+                    <span>{formatDate(item.created_at, (time) => t('pwa_notifications.today_time', { time }))}</span>
                   </div>
                 </div>
                 <p
@@ -323,23 +326,23 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       {isUrgent ? (
-                        <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-bold rounded shadow-2xs">
-                          KHẨN
+                        <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-bold rounded shadow-2xs shrink-0">
+                          {t('pwa_notifications.urgent_badge')}
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold rounded">
-                          {item.category || 'Thông báo'}
+                        <span className="px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold rounded truncate">
+                          {item.category || t('pwa_notifications.category_default')}
                         </span>
                       )}
                       {!isUrgent && (
-                        <span className="px-1.5 py-0.2 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-full">
-                          MỚI
+                        <span className="px-1.5 py-0.2 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-full shrink-0">
+                          {t('pwa_notifications.new_badge')}
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1 text-[10px] text-slate-400">
+                    <div className="flex items-center gap-1 text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
                       {hasAudio && (
                         <span className="inline-flex items-center gap-0.5 text-indigo-600 font-medium">
                           <Volume2 className="w-3 h-3 text-indigo-500 animate-pulse" />
@@ -347,7 +350,7 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
                         </span>
                       )}
                       <span>•</span>
-                      <span>{formatDate(item.created_at)}</span>
+                      <span>{formatDate(item.created_at, (time) => t('pwa_notifications.today_time', { time }))}</span>
                     </div>
                   </div>
                   <p
@@ -388,16 +391,16 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-slate-800">Thông báo Ban Giám Hiệu</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-bold text-slate-800 truncate">{t('pwa_notifications.strip_teacher_title')}</span>
               {unreadCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold">
-                  {unreadCount} mới
+                <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold whitespace-nowrap shrink-0">
+                  {t('pwa_notifications.strip_new_count', { count: unreadCount })}
                 </span>
               )}
             </div>
             <p className="text-[11px] text-slate-500 truncate">
-              {announcements[0]?.title || 'Chưa có thông báo mới từ nhà trường'}
+              {announcements[0]?.title || t('pwa_notifications.strip_empty_teacher')}
             </p>
           </div>
           {announcements.length > 0 &&
@@ -412,9 +415,9 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
           <Link
             href={portalRole === 'TEACHER' ? '/teacher/announcements' : '/parent/announcements'}
             prefetch={false}
-            className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 transition px-2 py-1 rounded-lg hover:bg-rose-50"
+            className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-0.5 transition px-2 py-1 rounded-lg hover:bg-rose-50 whitespace-nowrap"
           >
-            <span>Tất cả ({announcements.length})</span>
+            <span>{t('pwa_notifications.strip_all_count', { count: announcements.length })}</span>
             <ChevronRight className="w-3 h-3" />
           </Link>
 
@@ -424,7 +427,7 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
               onClick={enableNotifications}
               className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Bật thông báo
+              {t('pwa_notifications.strip_enable_push')}
             </button>
           )}
         </div>
@@ -444,16 +447,16 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-1.5">
                   {!item.is_read ? (
-                    <span className="px-1.5 py-0.2 bg-red-100 text-red-700 border border-red-200 text-[9px] font-bold rounded-full">
-                      MỚI
+                    <span className="px-1.5 py-0.2 bg-red-100 text-red-700 border border-red-200 text-[9px] font-bold rounded-full shrink-0">
+                      {t('pwa_notifications.new_badge')}
                     </span>
                   ) : (
-                    <span className="px-1.5 py-0.2 bg-slate-100 text-slate-500 text-[9px] font-medium rounded">
-                      Đã đọc
+                    <span className="px-1.5 py-0.2 bg-slate-100 text-slate-500 text-[9px] font-medium rounded shrink-0">
+                      {t('pwa_notifications.read_badge')}
                     </span>
                   )}
                   {item.category && (
-                    <span className="px-1.5 py-0.2 bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold rounded">
+                    <span className="px-1.5 py-0.2 bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-semibold rounded shrink-0">
                       {item.category}
                     </span>
                   )}
@@ -470,7 +473,7 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
                     </span>
                   )}
                   <span>•</span>
-                  <span>{new Date(item.created_at).toLocaleString('vi-VN')}</span>
+                  <span>{new Date(item.created_at).toLocaleString(language === 'en' ? 'en-US' : 'vi-VN')}</span>
                 </div>
               </div>
 
@@ -482,11 +485,11 @@ export function AnnouncementsStrip({ portalRole }: { portalRole: MobilePortalRol
                     e.stopPropagation();
                     handleMarkRead(item.id);
                   }}
-                  className="px-2 py-1 rounded-full bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
-                  title="Đánh dấu đã xem"
+                  className="px-2 py-1 rounded-full bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs whitespace-nowrap"
+                  title={t('pwa_notifications.strip_mark_seen_title')}
                 >
                   <Check className="w-3 h-3 text-emerald-600" />
-                  <span>Đã xem</span>
+                  <span>{t('pwa_notifications.strip_mark_seen')}</span>
                 </button>
               )}
             </Link>

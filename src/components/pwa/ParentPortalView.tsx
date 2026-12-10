@@ -78,8 +78,35 @@ const jsonFetcher = async (url: string) => {
   return json;
 };
 
+const PICKUP_RELATIONSHIP_KEY_MAP: Record<string, string> = {
+  'Bà Ngoại': 'pwa_parent.rel_maternal_grandma',
+  'Ông Ngoại': 'pwa_parent.rel_maternal_grandpa',
+  'Bà Nội': 'pwa_parent.rel_paternal_grandma',
+  'Ông Nội': 'pwa_parent.rel_paternal_grandpa',
+  'Bác': 'pwa_parent.rel_uncle_elder',
+  'Cô': 'pwa_parent.rel_aunt_paternal',
+  'Chú': 'pwa_parent.rel_uncle_paternal',
+  'Dì': 'pwa_parent.rel_aunt_maternal',
+  'Tài xế': 'pwa_parent.rel_driver',
+  'Người quen / Họ hàng': 'pwa_parent.rel_relative',
+};
+
+const MEAL_TAG_EN_MAP: Record<string, string> = {
+  '#Biếng_ăn': '#Picky_eater',
+  '#Chỉ_uống_canh': '#Soup_only',
+  '#Khó_tiêu': '#Indigestion',
+  '#Mệt_mỏi': '#Tired',
+  '#Dị_ứng_thức_ăn': '#Food_allergy',
+};
+
+const ABSENCE_REASON_PREFIX_KEY_MAP: Array<[string, string]> = [
+  ['🌡️ Nghỉ ốm / Sốt', 'pwa_parent.reason_sick'],
+  ['✈️ Việc gia đình / Về quê', 'pwa_parent.reason_family'],
+  ['🏥 Khám sức khỏe định kỳ', 'pwa_parent.reason_checkup'],
+];
+
 export function ParentPortalView() {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const {
     activeRole,
     serverSyncedRole,
@@ -189,7 +216,7 @@ export function ParentPortalView() {
   const parentChildren: ParentChild[] = useMemo(() => {
     return linkedStudents.map((rel) => {
       const sid = rel.student_id || rel.id;
-      const childName = rel.full_name || rel.student_name || 'Học sinh Sương Mai';
+      const childName = rel.full_name || rel.student_name || t('pwa_parent.default_child_name');
       const className = rel.class_name || 'Mầm';
       const attRecord = dailyAttendanceMap[sid];
 
@@ -197,7 +224,7 @@ export function ParentPortalView() {
         id: sid,
         full_name: childName,
         class_name: className,
-        teacher_name: `Giáo viên lớp ${className}`,
+        teacher_name: t('pwa_parent.teacher_of_class', { className }),
         student_code: rel.student_code || '',
         allergies: rel.allergies || 'Không',
         avatar_initials: childName
@@ -216,7 +243,7 @@ export function ParentPortalView() {
           'https://images.unsplash.com/photo-1543332164-6e82f355badc?w=150&auto=format&fit=crop&q=80',
       };
     });
-  }, [linkedStudents, dailyAttendanceMap]);
+  }, [linkedStudents, dailyAttendanceMap, t]);
 
   const selectedChild =
     parentChildren.find((c) => c.id === selectedChildId) || parentChildren[0] || null;
@@ -253,7 +280,7 @@ export function ParentPortalView() {
   const latestHealth = healthPayload?.latest || null;
   const healthDisplay =
     latestHealth && latestHealth.growth_status
-      ? getGrowthStatusDisplay(latestHealth.growth_status as any)
+      ? getGrowthStatusDisplay(latestHealth.growth_status as any, language)
       : null;
 
   // 5. Absences for selected child from Postgres (/api/absences)
@@ -413,7 +440,7 @@ export function ParentPortalView() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
-        alert(json.error || 'Không thể gửi đơn xin nghỉ.');
+        alert(json.error || t('pwa_parent.err_submit_absence'));
         return;
       }
 
@@ -422,7 +449,7 @@ export function ParentPortalView() {
       setCustomReason('');
       setActiveNav('ABSENCE');
     } catch (err: any) {
-      alert(err?.message || 'Lỗi kết nối khi gửi đơn xin nghỉ.');
+      alert(err?.message || t('pwa_parent.err_connect_absence'));
     } finally {
       setSubmittingAbsence(false);
     }
@@ -545,11 +572,11 @@ export function ParentPortalView() {
       });
       if (!res.ok) {
         mutatePickups();
-        alert('Không thể cập nhật trạng thái người đón.');
+        alert(t('pwa_parent.err_update_pickup'));
       }
     } catch (err: any) {
       mutatePickups();
-      alert(err?.message || 'Lỗi kết nối khi cập nhật trạng thái.');
+      alert(err?.message || t('pwa_parent.err_connect_pickup'));
     }
   };
 
@@ -590,21 +617,21 @@ export function ParentPortalView() {
         setShowAddPickupModal(false);
         alert(
           editingPickupId
-            ? 'Đã cập nhật thông tin người đón thành công!'
-            : 'Đã thêm người đón ủy quyền thành công!'
+            ? t('pwa_parent.pickup_updated')
+            : t('pwa_parent.pickup_added')
         );
       } else {
-        alert(json.error || 'Có lỗi xảy ra khi lưu người đón.');
+        alert(json.error || t('pwa_parent.err_save_pickup'));
       }
     } catch (err: any) {
-      alert(err?.message || 'Lỗi kết nối khi lưu thông tin người đón.');
+      alert(err?.message || t('pwa_parent.err_connect_save_pickup'));
     } finally {
       setPickupSubmitting(false);
     }
   };
 
   const handleParentDeletePickup = async (pickupId: string, pickupName: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn hủy ủy quyền đưa đón đối với: ${pickupName}?`)) {
+    if (!window.confirm(t('pwa_parent.confirm_delete_pickup', { name: pickupName }))) {
       return;
     }
     try {
@@ -617,12 +644,34 @@ export function ParentPortalView() {
         mutatePickups();
       } else {
         const json = await res.json().catch(() => ({}));
-        alert(json.error || 'Không thể xóa người đón.');
+        alert(json.error || t('pwa_parent.err_delete_pickup'));
       }
     } catch (err: any) {
-      alert(err?.message || 'Lỗi khi xóa người đón.');
+      alert(err?.message || t('pwa_parent.err_delete_pickup'));
     }
   };
+
+  const formatPickupRelationship = useCallback(
+    (rel: string) => {
+      const key = PICKUP_RELATIONSHIP_KEY_MAP[rel];
+      return key ? t(key) : rel;
+    },
+    [t]
+  );
+
+  const formatAbsenceReason = useCallback(
+    (reason: string) => {
+      if (language !== 'en' || !reason) return reason;
+      for (const [viPrefix, key] of ABSENCE_REASON_PREFIX_KEY_MAP) {
+        if (reason === viPrefix) return t(key);
+        if (reason.startsWith(`${viPrefix}:`)) {
+          return `${t(key)}:${reason.slice(viPrefix.length + 1)}`;
+        }
+      }
+      return reason;
+    },
+    [language, t]
+  );
 
   // Timeline events
   const selectedChildTimelineEvents = useMemo(() => {
@@ -644,7 +693,9 @@ export function ParentPortalView() {
         time: selectedChild.checked_in_time || '07:30',
         title: `${t('parent.checked_in_msg')} ${selectedChild.checked_in_time}`,
         subtitle: `${selectedChild.teacher_name}${
-          selectedChild.attendance_status === 'PRESENT_LATE' ? ' • Điểm danh đến muộn' : ''
+          selectedChild.attendance_status === 'PRESENT_LATE'
+            ? t('pwa_parent.late_checkin_suffix')
+            : ''
         }`,
         type: 'CHECKIN',
       });
@@ -655,9 +706,11 @@ export function ParentPortalView() {
       events.push({
         id: `att-abs-${selectedChild.id}`,
         time: selectedChild.checked_in_time || '08:00',
-        title: 'Ghi nhận nghỉ học hôm nay',
+        title: t('pwa_parent.absent_today_title'),
         subtitle: `${selectedChild.teacher_name} • ${
-          selectedChild.attendance_status === 'ABSENT_EXCUSED' ? 'Nghỉ có phép' : 'Vắng mặt'
+          selectedChild.attendance_status === 'ABSENT_EXCUSED'
+            ? t('pwa_parent.status_excused')
+            : t('pwa_parent.status_absent')
         }`,
         type: 'ABSENT',
       });
@@ -676,7 +729,7 @@ export function ParentPortalView() {
           title:
             med.status === 'ADMINISTERED'
               ? t('teacher.administer_done')
-              : 'Phiếu dặn thuốc (Chờ cho uống)',
+              : t('pwa_parent.med_pending_note'),
           subtitle: `${selectedChild.teacher_name} • ${med.medication_name} (${med.dosage})${
             med.instructions ? ` - ${med.instructions}` : ''
           }`,
@@ -687,21 +740,26 @@ export function ParentPortalView() {
     dailyMealExceptions
       .filter((me) => me.student_id === selectedChild.id)
       .forEach((me) => {
+        const mealLabel =
+          me.meal_type === 'BREAKFAST'
+            ? t('pwa_menu.session_breakfast')
+            : me.meal_type === 'SNACK'
+            ? t('pwa_menu.session_snack')
+            : t('pwa_menu.session_lunch');
+        const formattedTags = Array.isArray(me.reason_tags)
+          ? me.reason_tags.map((tag: string) =>
+              language === 'en' ? MEAL_TAG_EN_MAP[tag] || tag : tag
+            )
+          : [];
         events.push({
           id: `meal-${me.id}`,
           time: formatTimeVN(me.created_at) || '12:00',
-          title: `Ghi chú bữa ăn (${
-            me.meal_type === 'BREAKFAST'
-              ? 'Bữa sáng'
-              : me.meal_type === 'SNACK'
-              ? 'Bữa xế'
-              : 'Bữa trưa'
-          })`,
-          subtitle: `${me.intake_level === 'HALF' ? 'Ăn 1/2 suất (50%)' : 'Bé bỏ ăn'}${
-            Array.isArray(me.reason_tags) && me.reason_tags.length > 0
-              ? ` • ${me.reason_tags.join(', ')}`
-              : ''
-          }`,
+          title: t('pwa_parent.meal_note_title', { meal: mealLabel }),
+          subtitle: `${
+            me.intake_level === 'HALF'
+              ? t('pwa_parent.meal_half_note')
+              : t('pwa_parent.meal_refused_note')
+          }${formattedTags.length > 0 ? ` • ${formattedTags.join(', ')}` : ''}`,
           type: 'MEAL',
         });
       });
@@ -710,18 +768,18 @@ export function ParentPortalView() {
       events.push({
         id: `att-out-${selectedChild.id}`,
         time: selectedChild.checked_out_time,
-        title: `Đã đón bé về lúc ${selectedChild.checked_out_time}`,
+        title: t('pwa_parent.picked_up_at', { time: selectedChild.checked_out_time }),
         subtitle: `${selectedChild.teacher_name}${
           selectedChild.checkout_reason
             ? ` • ${selectedChild.checkout_reason}`
-            : ' • Bàn giao an toàn cho phụ huynh'
+            : t('pwa_parent.safe_handover_suffix')
         }`,
         type: 'CHECKOUT',
       });
     }
 
     return events;
-  }, [selectedChild, dailyMedications, dailyMealExceptions, t]);
+  }, [selectedChild, dailyMedications, dailyMealExceptions, language, t]);
 
   // Authoritative Unlinked Parent Empty State (only when session settled with 0 linked students)
   if (!isLoadingSession && (!selectedChild || parentChildren.length === 0)) {
@@ -732,7 +790,7 @@ export function ParentPortalView() {
             {avatarUrl ? (
               <img
                 src={avatarUrl}
-                alt={fullName || 'Phụ huynh'}
+                alt={fullName || t('pwa_parent.parent_default_name')}
                 className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-white/40 shrink-0"
               />
             ) : (
@@ -757,14 +815,14 @@ export function ParentPortalView() {
               <ShieldAlert className="w-7 h-7" />
             </div>
             <h2 className="text-lg font-bold text-slate-900 mb-2">
-              Tài khoản chưa liên kết hồ sơ bé
+              {t('pwa_parent.no_child_title')}
             </h2>
             <p className="text-slate-600 text-xs leading-relaxed mb-5">
-              Vui lòng liên hệ Văn phòng Nhà trường để hoàn tất liên kết thông tin học sinh cho gia đình.
+              {t('pwa_parent.no_child_desc')}
             </p>
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 font-medium mb-5 flex items-center justify-center gap-2">
               <Phone className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>Hotline Văn phòng: <strong>028.3896.1234</strong></span>
+              <span>{t('pwa_parent.office_hotline')} <strong>028.3896.1234</strong></span>
             </div>
             <button
               onClick={handleRefreshParentRelations}
@@ -772,14 +830,14 @@ export function ParentPortalView() {
               className="w-full py-3 bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm rounded-full transition-all shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-              <span>Kiểm tra lại</span>
+              <span>{t('pwa_parent.btn_recheck')}</span>
             </button>
             <button
               onClick={logout}
               className="w-full mt-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-full transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5 text-slate-500" />
-              <span>Đăng xuất</span>
+              <span>{t('admin.sidebar.logout')}</span>
             </button>
           </div>
         </div>
@@ -828,7 +886,7 @@ export function ParentPortalView() {
             {avatarUrl ? (
               <img
                 src={avatarUrl}
-                alt={fullName || 'Phụ huynh'}
+                alt={fullName || t('pwa_parent.parent_default_name')}
                 className="w-9 h-9 rounded-full object-cover border-2 border-white/60 shadow-2xs"
               />
             ) : (
@@ -842,9 +900,9 @@ export function ParentPortalView() {
           <div className="flex-1 min-w-0">
             <h1 className="font-bold text-white text-sm sm:text-base leading-tight truncate">
               {selectedChild
-                ? `Chào ba/mẹ bé ${selectedChild.full_name}`
+                ? t('pwa_parent.greeting_child', { name: selectedChild.full_name })
                 : fullName
-                ? `Chào ${fullName}`
+                ? t('pwa_parent.greeting_user', { name: fullName })
                 : t('parent.app_title')}
             </h1>
             <p className="text-xs text-teal-100 font-medium leading-tight truncate mt-0.5">
@@ -860,8 +918,8 @@ export function ParentPortalView() {
             type="button"
             onClick={() => setIsSettingsOpen(true)}
             className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 text-white flex items-center justify-center transition cursor-pointer shadow-2xs shrink-0"
-            title="Cài đặt & Hồ sơ"
-            aria-label="Mở cài đặt & hồ sơ"
+            title={t('pwa_parent.settings_profile')}
+            aria-label={t('pwa_parent.open_settings_aria')}
           >
             <Settings className="w-4 h-4 text-white" />
           </button>
@@ -932,20 +990,20 @@ export function ParentPortalView() {
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span className="truncate">
                       {selectedChild.checked_out_time
-                        ? `Đã đón lúc ${selectedChild.checked_out_time}`
+                        ? t('pwa_parent.picked_up_short', { time: selectedChild.checked_out_time })
                         : `${t('parent.checked_in_msg')} ${selectedChild.checked_in_time}`}
                     </span>
                   </span>
                 ) : selectedChild.attendance_status === 'ABSENT_EXCUSED' ||
                   selectedChild.attendance_status === 'ABSENT_UNEXCUSED' ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-800 bg-rose-50 border border-rose-200/90 px-2.5 py-1 rounded-full">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-800 bg-rose-50 border border-rose-200/90 px-2.5 py-1 rounded-full max-w-full">
                     <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                    <span>Nghỉ học hôm nay</span>
+                    <span className="truncate">{t('pwa_parent.absent_today_short')}</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 bg-amber-50 border border-amber-200/90 px-2.5 py-1 rounded-full">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 bg-amber-50 border border-amber-200/90 px-2.5 py-1 rounded-full max-w-full">
                     <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>Chưa điểm danh hôm nay</span>
+                    <span className="truncate">{t('pwa_parent.unmarked_today_short')}</span>
                   </span>
                 )}
               </div>
@@ -957,14 +1015,14 @@ export function ParentPortalView() {
             onClick={() => setShowAbsenceModal(true)}
             className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 active:scale-95 text-white text-xs sm:text-sm font-bold px-3.5 py-2.5 min-h-[44px] rounded-xl shadow-xs shrink-0 cursor-pointer transition whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" />
-            <span>Nghỉ phép</span>
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>{t('pwa_parent.btn_leave_short')}</span>
           </button>
         </div>
       )}
 
       {/* Modern 4-Item Sub-Navigation Rounded Pill Tabs — Shortened Labels & 44px Touch Targets */}
-      <div className="mx-3.5 mt-3 p-1.5 bg-slate-200/80 rounded-2xl grid grid-cols-4 gap-1 text-[13px] sm:text-sm font-semibold overflow-x-hidden min-w-0">
+      <div className="mx-3.5 mt-3 p-1.5 bg-slate-200/80 rounded-2xl grid grid-cols-4 gap-1 text-xs sm:text-sm font-semibold overflow-x-hidden min-w-0">
         <button
           type="button"
           onClick={() => setActiveNav('TIMELINE')}
@@ -975,7 +1033,7 @@ export function ParentPortalView() {
           }`}
         >
           <Clock className="w-4 h-4 shrink-0" />
-          <span className="truncate">Nhật ký</span>
+          <span className="truncate max-w-full">{t('parent.tab_timeline')}</span>
         </button>
 
         <button
@@ -988,7 +1046,7 @@ export function ParentPortalView() {
           }`}
         >
           <Calendar className="w-4 h-4 shrink-0" />
-          <span className="truncate">Nghỉ phép</span>
+          <span className="truncate max-w-full">{t('parent.tab_absence')}</span>
         </button>
 
         <button
@@ -1001,7 +1059,7 @@ export function ParentPortalView() {
           }`}
         >
           <FileText className="w-4 h-4 shrink-0" />
-          <span className="truncate">Xuất ăn</span>
+          <span className="truncate max-w-full">{t('parent.tab_statement')}</span>
         </button>
 
         <button
@@ -1014,7 +1072,7 @@ export function ParentPortalView() {
           }`}
         >
           <UserCheck className="w-4 h-4 shrink-0" />
-          <span className="truncate">Người đón</span>
+          <span className="truncate max-w-full">{t('parent.tab_pickups')}</span>
         </button>
       </div>
 
@@ -1039,10 +1097,12 @@ export function ParentPortalView() {
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-2 h-2 rounded-full bg-teal-500 shrink-0" />
                   <p className="font-semibold text-slate-700 truncate">
-                    Chưa có hoạt động mới ghi nhận hôm nay
+                    {t('pwa_parent.no_activity_today')}
                   </p>
                 </div>
-                <span className="text-teal-700 font-bold shrink-0 whitespace-nowrap">Tự động cập nhật</span>
+                <span className="text-teal-700 font-bold shrink-0 whitespace-nowrap">
+                  {t('pwa_parent.auto_sync_badge')}
+                </span>
               </div>
             ) : (
               <div className="space-y-4 relative pl-5 border-l-2 border-teal-200 text-xs">
@@ -1088,13 +1148,15 @@ export function ParentPortalView() {
             href={`/parent/health${selectedChild ? `?student_id=${selectedChild.id}` : ''}`}
             className="block p-4 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/40 border border-emerald-200/80 rounded-2xl shadow-xs hover:shadow-sm transition-all text-xs overflow-x-hidden min-w-0"
           >
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-3 gap-2">
               <div className="flex items-center gap-2 text-emerald-950 font-bold text-base sm:text-lg min-w-0">
                 <Activity className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="truncate">Sổ theo dõi thể trạng {latestHealth?.term ? `(${latestHealth.term})` : ''}</span>
+                <span className="truncate">
+                  {t('pwa_parent.health_card_title')} {latestHealth?.term ? `(${latestHealth.term})` : ''}
+                </span>
               </div>
               <span className="text-xs sm:text-[13px] text-teal-700 hover:text-teal-900 font-bold flex items-center gap-1 shrink-0 whitespace-nowrap">
-                Chi tiết <ArrowRight className="w-3.5 h-3.5" />
+                {t('pwa_parent.details_link')} <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </div>
             {latestHealth &&
@@ -1124,7 +1186,7 @@ export function ParentPortalView() {
               </div>
             ) : (
               <p className="text-slate-500 text-xs sm:text-[13px] italic bg-white/70 p-3 rounded-xl border border-dashed border-emerald-200/60 leading-relaxed">
-                Nhà trường đang cập nhật số liệu khám sức khỏe đợt này
+                {t('pwa_parent.health_updating')}
               </p>
             )}
           </Link>
@@ -1153,7 +1215,7 @@ export function ParentPortalView() {
           <div className="space-y-3">
             {childAbsences.length === 0 ? (
               <div className="p-6 bg-white border border-dashed border-amber-200/80 rounded-2xl text-center text-xs sm:text-sm text-slate-500">
-                Chưa có đơn xin nghỉ nào được tạo cho bé.
+                {t('pwa_parent.no_absences_yet')}
               </div>
             ) : (
               childAbsences.map((req) => (
@@ -1179,19 +1241,19 @@ export function ParentPortalView() {
 
                       {req.status === 'APPROVED' && (
                         <span className="text-xs sm:text-[13px] px-2.5 py-0.5 bg-teal-50 text-teal-800 border border-teal-200 rounded-full font-bold">
-                          Cô đã duyệt
+                          {t('pwa_parent.approved_by_teacher')}
                         </span>
                       )}
                       {req.status === 'REJECTED' && (
                         <span className="text-xs sm:text-[13px] px-2.5 py-0.5 bg-rose-50 text-rose-800 border border-rose-200 rounded-full font-bold">
-                          Từ chối
+                          {t('pwa_parent.rejected_label')}
                         </span>
                       )}
                     </div>
                   </div>
 
                   <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed">
-                    <strong className="text-slate-900">{req.reason}</strong>
+                    <strong className="text-slate-900">{formatAbsenceReason(req.reason)}</strong>
                   </p>
                 </div>
               ))
@@ -1202,26 +1264,34 @@ export function ParentPortalView() {
       {/* --- SECTION 4: FEE / ABSENCE RECONCILIATION --- */}
       <div className={activeNav === 'RECONCILIATION' && selectedChild ? 'p-3.5 pb-28 space-y-3.5 flex-1 overflow-y-auto overflow-x-hidden min-w-0 max-w-full' : 'hidden'}>
           <div className="bg-white border border-amber-900/10 rounded-2xl p-4 space-y-3.5 shadow-xs text-xs overflow-x-hidden min-w-0">
-            <h3 className="font-bold text-teal-950 text-base sm:text-lg flex items-center gap-2">
+            <h3 className="font-bold text-teal-950 text-base sm:text-lg flex items-center gap-2 min-w-0">
               <FileText className="w-4 h-4 text-teal-600 shrink-0" />
-              <span>Đối soát tiền ăn bán trú ({selectedChild.full_name})</span>
+              <span className="truncate">{t('pwa_parent.recon_header', { name: selectedChild.full_name })}</span>
             </h3>
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-3.5 bg-emerald-50/80 border border-emerald-200/80 rounded-xl">
-                <span className="text-xs sm:text-[13px] text-emerald-800 font-semibold block">Nghỉ hợp lệ (&lt;08:30)</span>
+                <span className="text-xs sm:text-[13px] text-emerald-800 font-semibold block">
+                  {t('pwa_parent.valid_leave_cutoff')}
+                </span>
                 <strong className="text-xl sm:text-2xl font-mono text-emerald-900 font-bold block mt-1">
-                  {childAbsences.filter((a) => a.is_fee_credited).length} đơn
+                  {t('pwa_parent.request_count', {
+                    count: childAbsences.filter((a) => a.is_fee_credited).length,
+                  })}
                 </strong>
               </div>
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
-                <span className="text-xs sm:text-[13px] text-slate-700 font-semibold block">Báo muộn (&ge;08:30)</span>
+                <span className="text-xs sm:text-[13px] text-slate-700 font-semibold block">
+                  {t('pwa_parent.late_leave_cutoff')}
+                </span>
                 <strong className="text-xl sm:text-2xl font-mono text-slate-900 font-bold block mt-1">
-                  {childAbsences.filter((a) => !a.is_fee_credited).length} đơn
+                  {t('pwa_parent.request_count', {
+                    count: childAbsences.filter((a) => !a.is_fee_credited).length,
+                  })}
                 </strong>
               </div>
             </div>
             <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
-              Các ngày nghỉ báo trước 08:30 sáng được hoàn tiền ăn bán trú vào kỳ đối soát cuối tháng của nhà trường.
+              {t('pwa_parent.recon_policy_note')}
             </p>
           </div>
       </div>
@@ -1233,10 +1303,10 @@ export function ParentPortalView() {
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-teal-950 text-base sm:text-lg flex items-center gap-2 truncate">
                   <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Người Đón Được Ủy Quyền</span>
+                  <span className="truncate">{t('pwa_parent.pickups_title')}</span>
                 </h3>
                 <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5 truncate">
-                  Xác thực danh tính người thân đón trẻ khi tan trường
+                  {t('pwa_parent.pickups_subtitle')}
                 </p>
               </div>
 
@@ -1246,14 +1316,14 @@ export function ParentPortalView() {
                 className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 active:scale-95 text-white text-xs sm:text-sm font-bold px-3.5 py-2.5 min-h-[44px] rounded-xl shadow-xs shrink-0 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
-                <span>Thêm người đón</span>
+                <span>{t('pwa_parent.btn_add_pickup')}</span>
               </button>
             </div>
 
             {isLoadingPickups && childPickups.length === 0 ? (
               <div className="py-12 text-center text-slate-500 space-y-2">
                 <RefreshCw className="w-6 h-6 animate-spin mx-auto text-teal-600" />
-                <p className="text-xs sm:text-sm">Đang tải danh sách người đón...</p>
+                <p className="text-xs sm:text-sm">{t('pwa_parent.loading_pickups')}</p>
               </div>
             ) : childPickups.length === 0 ? (
               <div className="py-10 px-4 text-center bg-teal-50/20 border border-dashed border-teal-200/80 rounded-2xl space-y-3.5">
@@ -1262,10 +1332,10 @@ export function ParentPortalView() {
                 </div>
                 <div className="space-y-1.5 max-w-sm mx-auto">
                   <h4 className="font-bold text-slate-800 text-base sm:text-lg">
-                    Chưa có người đón được ủy quyền
+                    {t('pwa_parent.empty_pickups_title')}
                   </h4>
                   <p className="text-[13px] sm:text-sm text-slate-500 leading-relaxed">
-                    Bố/mẹ có thể thêm người nhà (ông, bà, người đưa đón) để nhà trường đối chiếu khi trả trẻ.
+                    {t('pwa_parent.empty_pickups_desc')}
                   </p>
                 </div>
                 <button
@@ -1274,7 +1344,7 @@ export function ParentPortalView() {
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-xs cursor-pointer min-h-[44px]"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Thêm người đón ủy quyền</span>
+                  <span>{t('pwa_parent.btn_add_authorized_pickup')}</span>
                 </button>
               </div>
             ) : (
@@ -1313,15 +1383,15 @@ export function ParentPortalView() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                             <span className="px-2.5 py-0.5 bg-white text-slate-800 font-bold text-xs sm:text-[13px] rounded-full border border-slate-200">
-                              {pickup.relationship}
+                              {formatPickupRelationship(pickup.relationship)}
                             </span>
                             {isActive ? (
-                              <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 text-xs sm:text-[13px] font-bold rounded-full border border-emerald-300 flex items-center gap-1">
-                                <Check className="w-3.5 h-3.5 text-emerald-700" /> Đang kích hoạt
+                              <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 text-xs sm:text-[13px] font-bold rounded-full border border-emerald-300 flex items-center gap-1 whitespace-nowrap">
+                                <Check className="w-3.5 h-3.5 text-emerald-700" /> {t('pwa_parent.pickup_active')}
                               </span>
                             ) : (
-                              <span className="px-2.5 py-0.5 bg-slate-100 text-slate-600 text-xs sm:text-[13px] font-bold rounded-full border border-slate-300 flex items-center gap-1">
-                                <Clock className="w-3.5 h-3.5 text-slate-500" /> Tạm ngưng đón
+                              <span className="px-2.5 py-0.5 bg-slate-100 text-slate-600 text-xs sm:text-[13px] font-bold rounded-full border border-slate-300 flex items-center gap-1 whitespace-nowrap">
+                                <Clock className="w-3.5 h-3.5 text-slate-500" /> {t('pwa_parent.pickup_paused')}
                               </span>
                             )}
                           </div>
@@ -1340,21 +1410,21 @@ export function ParentPortalView() {
                         <button
                           type="button"
                           onClick={() => handleTogglePickupActive(pickup)}
-                          className={`px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold flex items-center gap-1 cursor-pointer transition min-h-[40px] ${
+                          className={`px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold flex items-center gap-1 cursor-pointer transition min-h-[40px] whitespace-nowrap ${
                             isActive
                               ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border border-emerald-300'
                               : 'bg-slate-200 text-slate-700 hover:bg-slate-300 border border-slate-300'
                           }`}
                         >
                           <Power className="w-3.5 h-3.5" />
-                          <span>{isActive ? 'Bật' : 'Tắt'}</span>
+                          <span>{isActive ? t('pwa_parent.toggle_on') : t('pwa_parent.toggle_off')}</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleOpenEditPickupModal(pickup)}
                           className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-xl cursor-pointer transition"
-                          title="Sửa thông tin"
+                          title={t('pwa_parent.edit_info')}
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -1363,7 +1433,7 @@ export function ParentPortalView() {
                           type="button"
                           onClick={() => handleParentDeletePickup(pickup.id, pickup.name)}
                           className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer transition"
-                          title="Xóa người đón"
+                          title={t('pwa_parent.delete_pickup')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1382,7 +1452,7 @@ export function ParentPortalView() {
           className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 active:scale-98 text-white font-bold py-2.5 px-4 rounded-xl shadow-xs transition-all text-xs"
         >
           <Phone className="w-3.5 h-3.5 fill-current" />
-          <span>Hotline trực ban: 0909 123 456</span>
+          <span>{t('pwa_parent.duty_hotline')}</span>
         </a>
       </footer>
 
@@ -1393,7 +1463,7 @@ export function ParentPortalView() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="font-bold text-teal-950 text-sm flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-teal-600" />
-                <span>Tạo Đơn Xin Nghỉ Cho Bé</span>
+                <span>{t('pwa_parent.modal_absence_header')}</span>
               </h3>
               <button
                 onClick={() => setShowAbsenceModal(false)}
@@ -1405,7 +1475,7 @@ export function ParentPortalView() {
 
             <form onSubmit={handleSubmitAbsence} className="space-y-3 text-xs">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">Từ Ngày (*)</label>
+                <label className="block text-slate-700 font-semibold mb-1">{t('pwa_parent.from_date')}</label>
                 <input
                   type="date"
                   required
@@ -1416,7 +1486,7 @@ export function ParentPortalView() {
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">Đến Ngày (*)</label>
+                <label className="block text-slate-700 font-semibold mb-1">{t('pwa_parent.to_date')}</label>
                 <input
                   type="date"
                   required
@@ -1427,25 +1497,25 @@ export function ParentPortalView() {
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">Lý Do Nghỉ (*)</label>
+                <label className="block text-slate-700 font-semibold mb-1">{t('pwa_parent.reason_label')}</label>
                 <select
                   value={selectedReasonTag}
                   onChange={(e) => setSelectedReasonTag(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none font-medium"
                 >
-                  <option value="🌡️ Nghỉ ốm / Sốt">🌡️ Nghỉ ốm / Sốt</option>
-                  <option value="✈️ Việc gia đình / Về quê">✈️ Việc gia đình / Về quê</option>
-                  <option value="🏥 Khám sức khỏe định kỳ">🏥 Khám sức khỏe định kỳ</option>
+                  <option value="🌡️ Nghỉ ốm / Sốt">{t('pwa_parent.reason_sick')}</option>
+                  <option value="✈️ Việc gia đình / Về quê">{t('pwa_parent.reason_family')}</option>
+                  <option value="🏥 Khám sức khỏe định kỳ">{t('pwa_parent.reason_checkup')}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  Ghi chú thêm (nếu có)
+                  {t('pwa_parent.extra_note')}
                 </label>
                 <input
                   type="text"
-                  placeholder="Ví dụ: Bé hơi sốt nhẹ từ tối qua..."
+                  placeholder={t('pwa_parent.extra_note_placeholder')}
                   value={customReason}
                   onChange={(e) => setCustomReason(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none"
@@ -1457,7 +1527,7 @@ export function ParentPortalView() {
                 disabled={submittingAbsence}
                 className="w-full py-2.5 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white font-bold rounded-xl shadow-xs transition-all mt-1 cursor-pointer"
               >
-                {submittingAbsence ? 'Đang gửi đơn...' : 'Gửi Đơn Xin Nghỉ'}
+                {submittingAbsence ? t('pwa_parent.submitting_absence') : t('pwa_parent.submit_absence_btn')}
               </button>
             </form>
           </div>
@@ -1471,7 +1541,7 @@ export function ParentPortalView() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="font-bold text-teal-950 text-sm flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-teal-600" />
-                <span>{editingPickupId ? 'Chỉnh Sửa Người Đón' : 'Thêm Người Đón Ủy Quyền'}</span>
+                <span>{editingPickupId ? t('pwa_parent.modal_edit_pickup') : t('pwa_parent.modal_add_pickup')}</span>
               </h3>
               <button
                 type="button"
@@ -1485,13 +1555,13 @@ export function ParentPortalView() {
             <form onSubmit={handleSavePickupSubmit} className="space-y-3.5 text-xs">
               <div>
                 <span className="text-xs sm:text-[13px] text-slate-500 block">
-                  Bé được đón: <strong className="text-teal-700">{selectedChild?.full_name}</strong>
+                  {t('pwa_parent.child_to_pickup')} <strong className="text-teal-700">{selectedChild?.full_name}</strong>
                 </span>
               </div>
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  Ảnh chân dung người đón
+                  {t('pwa_parent.pickup_photo_label')}
                 </label>
                 <input
                   type="file"
@@ -1505,12 +1575,12 @@ export function ParentPortalView() {
                   <div className="flex items-center gap-3 bg-teal-50/60 border border-teal-200 rounded-2xl p-2.5">
                     <img
                       src={pickupFormAvatar}
-                      alt="Ảnh chân dung"
+                      alt={t('pwa_parent.pickup_photo_alt')}
                       className="w-14 h-14 rounded-full object-cover border-2 border-teal-500 shrink-0"
                     />
                     <div className="space-y-1 min-w-0">
                       <span className="text-emerald-700 font-bold text-xs flex items-center gap-1">
-                        <Check className="w-3.5 h-3.5" /> Đã có ảnh chân dung
+                        <Check className="w-3.5 h-3.5" /> {t('pwa_parent.has_photo')}
                       </span>
                       <div className="flex gap-2">
                         <button
@@ -1518,14 +1588,14 @@ export function ParentPortalView() {
                           onClick={() => fileInputRef.current?.click()}
                           className="text-xs text-teal-700 hover:underline font-semibold cursor-pointer"
                         >
-                          Đổi ảnh khác
+                          {t('pwa_parent.change_photo')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setPickupFormAvatar('')}
                           className="text-xs text-rose-600 hover:underline cursor-pointer"
                         >
-                          Xóa ảnh
+                          {t('pwa_parent.remove_photo')}
                         </button>
                       </div>
                     </div>
@@ -1538,19 +1608,19 @@ export function ParentPortalView() {
                     className="w-full py-3 px-4 border-2 border-dashed border-teal-300 hover:border-teal-500 bg-teal-50/40 rounded-2xl flex items-center justify-center gap-2 text-teal-700 font-bold cursor-pointer disabled:opacity-50"
                   >
                     <Camera className="w-4 h-4 text-teal-600" />
-                    <span>{isUploadingAvatar ? 'Đang xử lý ảnh...' : 'Chụp / Tải ảnh chân dung'}</span>
+                    <span>{isUploadingAvatar ? t('pwa_parent.uploading_photo') : t('pwa_parent.upload_photo_btn')}</span>
                   </button>
                 )}
               </div>
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  Họ và tên người đón (*)
+                  {t('pwa_parent.pickup_name_label')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ví dụ: Nguyễn Thị Hoa"
+                  placeholder={t('pwa_parent.pickup_name_placeholder')}
                   value={pickupFormName}
                   onChange={(e) => setPickupFormName(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none"
@@ -1559,34 +1629,34 @@ export function ParentPortalView() {
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  Quan hệ với bé (*)
+                  {t('pwa_parent.pickup_rel_label')}
                 </label>
                 <select
                   value={pickupFormRel}
                   onChange={(e) => setPickupFormRel(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none font-medium"
                 >
-                  <option value="Bà Ngoại">Bà Ngoại</option>
-                  <option value="Ông Ngoại">Ông Ngoại</option>
-                  <option value="Bà Nội">Bà Nội</option>
-                  <option value="Ông Nội">Ông Nội</option>
-                  <option value="Bác">Bác</option>
-                  <option value="Cô">Cô</option>
-                  <option value="Chú">Chú</option>
-                  <option value="Dì">Dì</option>
-                  <option value="Tài xế">Tài xế</option>
-                  <option value="Người quen / Họ hàng">Người quen / Họ hàng</option>
+                  <option value="Bà Ngoại">{t('pwa_parent.rel_maternal_grandma')}</option>
+                  <option value="Ông Ngoại">{t('pwa_parent.rel_maternal_grandpa')}</option>
+                  <option value="Bà Nội">{t('pwa_parent.rel_paternal_grandma')}</option>
+                  <option value="Ông Nội">{t('pwa_parent.rel_paternal_grandpa')}</option>
+                  <option value="Bác">{t('pwa_parent.rel_uncle_elder')}</option>
+                  <option value="Cô">{t('pwa_parent.rel_aunt_paternal')}</option>
+                  <option value="Chú">{t('pwa_parent.rel_uncle_paternal')}</option>
+                  <option value="Dì">{t('pwa_parent.rel_aunt_maternal')}</option>
+                  <option value="Tài xế">{t('pwa_parent.rel_driver')}</option>
+                  <option value="Người quen / Họ hàng">{t('pwa_parent.rel_relative')}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  Số điện thoại liên hệ (*)
+                  {t('pwa_parent.pickup_phone_label')}
                 </label>
                 <input
                   type="tel"
                   required
-                  placeholder="Ví dụ: 0912345678"
+                  placeholder={t('pwa_parent.pickup_phone_placeholder')}
                   value={pickupFormPhone}
                   onChange={(e) => setPickupFormPhone(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-slate-800 font-mono focus:bg-white focus:border-teal-500 focus:outline-none"
@@ -1602,7 +1672,7 @@ export function ParentPortalView() {
                 />
                 <div>
                   <span className="font-bold text-slate-800 text-xs block">
-                    Kích hoạt quyền đón bé ngay
+                    {t('pwa_parent.activate_pickup_now')}
                   </span>
                 </div>
               </label>
@@ -1613,14 +1683,20 @@ export function ParentPortalView() {
                   onClick={() => setShowAddPickupModal(false)}
                   className="w-1/3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer transition"
                 >
-                  Hủy
+                  {t('pwa_parent.btn_cancel_short')}
                 </button>
                 <button
                   type="submit"
                   disabled={pickupSubmitting}
                   className="flex-1 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition"
                 >
-                  <span>{pickupSubmitting ? 'Đang lưu...' : editingPickupId ? 'Lưu thay đổi' : 'Lưu người đón'}</span>
+                  <span>
+                    {pickupSubmitting
+                      ? t('pwa_parent.saving')
+                      : editingPickupId
+                      ? t('common.save')
+                      : t('pwa_parent.save_pickup')}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1643,8 +1719,8 @@ export function ParentPortalView() {
                   <User className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm sm:text-base leading-tight">Hồ sơ & Tiện ích</h3>
-                  <p className="text-xs text-teal-100 font-medium">Cổng thông tin Phụ huynh</p>
+                  <h3 className="font-bold text-sm sm:text-base leading-tight">{t('pwa_parent.drawer_title')}</h3>
+                  <p className="text-xs text-teal-100 font-medium">{t('pwa_parent.drawer_subtitle')}</p>
                 </div>
               </div>
 
@@ -1652,7 +1728,7 @@ export function ParentPortalView() {
                 type="button"
                 onClick={() => setIsSettingsOpen(false)}
                 className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
-                aria-label="Đóng"
+                aria-label={t('pwa_notifications.close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1665,7 +1741,7 @@ export function ParentPortalView() {
                 {avatarUrl ? (
                   <img
                     src={avatarUrl}
-                    alt={fullName || 'Phụ huynh'}
+                    alt={fullName || t('pwa_parent.parent_default_name')}
                     className="w-12 h-12 rounded-full object-cover border-2 border-teal-500 shadow-2xs shrink-0"
                   />
                 ) : (
@@ -1674,8 +1750,10 @@ export function ParentPortalView() {
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <h4 className="font-bold text-slate-900 text-sm sm:text-base truncate">{fullName || 'Phụ huynh học sinh'}</h4>
-                  <p className="text-xs text-teal-700 font-medium truncate">Tài khoản Phụ huynh</p>
+                  <h4 className="font-bold text-slate-900 text-sm sm:text-base truncate">
+                    {fullName || t('pwa_parent.parent_default_name')}
+                  </h4>
+                  <p className="text-xs text-teal-700 font-medium truncate">{t('pwa_parent.parent_account')}</p>
                   {parentChildren.length > 0 && (
                     <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                       {parentChildren.map((child) => (
@@ -1683,7 +1761,7 @@ export function ParentPortalView() {
                           key={child.id}
                           className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white border border-teal-200 text-teal-800"
                         >
-                          Bé {child.full_name} ({child.class_name})
+                          {t('pwa_parent.child_chip', { name: child.full_name, className: child.class_name })}
                         </span>
                       ))}
                     </div>
@@ -1694,10 +1772,10 @@ export function ParentPortalView() {
               {/* Role Switcher Section */}
               <div className="space-y-1.5">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                  Chuyển đổi vai trò & Cổng
+                  {t('pwa_parent.section_role_switch')}
                 </span>
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center justify-between">
-                  <span className="text-xs sm:text-[13px] font-semibold text-slate-700">Vai trò hiện tại:</span>
+                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-[13px] font-semibold text-slate-700">{t('pwa_parent.current_role')}</span>
                   <RoleSwitcher currentPortal="PARENT" />
                 </div>
               </div>
@@ -1705,10 +1783,10 @@ export function ParentPortalView() {
               {/* Language Switcher Section */}
               <div className="space-y-1.5">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                  Ngôn ngữ hiển thị
+                  {t('pwa_parent.section_language')}
                 </span>
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center justify-between">
-                  <span className="text-xs sm:text-[13px] font-semibold text-slate-700">Ngôn ngữ:</span>
+                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-[13px] font-semibold text-slate-700">{t('pwa_parent.language_label')}</span>
                   <LanguageSwitcher compact={false} />
                 </div>
               </div>
@@ -1716,7 +1794,7 @@ export function ParentPortalView() {
               {/* School Support Hotline */}
               <div className="space-y-1.5">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                  Liên hệ nhà trường
+                  {t('pwa_parent.section_contact')}
                 </span>
                 <a
                   href="tel:0909123456"
@@ -1724,7 +1802,7 @@ export function ParentPortalView() {
                 >
                   <div className="flex items-center gap-2 text-amber-900 font-semibold">
                     <Phone className="w-4 h-4 text-amber-700" />
-                    <span>Hotline / Sơ trực ban:</span>
+                    <span>{t('pwa_parent.hotline_label')}</span>
                   </div>
                   <strong className="text-amber-800 font-mono">0909 123 456</strong>
                 </a>
@@ -1741,13 +1819,13 @@ export function ParentPortalView() {
                   className="w-full py-2.5 px-4 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer min-h-[44px]"
                 >
                   <LogOut className="w-4 h-4 text-rose-600" />
-                  <span>Đăng xuất khỏi hệ thống</span>
+                  <span>{t('pwa_parent.logout_system')}</span>
                 </button>
               </div>
 
               {/* System Branding Info */}
               <div className="text-center pt-1 text-xs text-slate-400">
-                <span>Hệ thống Quản lý Mầm non Sương Mai • v2.0</span>
+                <span>{t('pwa_parent.app_version')}</span>
               </div>
             </div>
           </div>

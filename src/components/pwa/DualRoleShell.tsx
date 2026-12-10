@@ -7,6 +7,7 @@ import { MobilePortalRole, useActiveRole } from '@/components/auth/ActiveRoleCon
 import { TeacherPortalView } from '@/components/pwa/TeacherPortalView';
 import { ParentPortalView } from '@/components/pwa/ParentPortalView';
 import { getBrowserSupabaseClient } from '@/lib/supabase/client';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 /**
  * DualRoleShell hosts both Teacher and Parent mobile PWA portals in a single
@@ -15,6 +16,7 @@ import { getBrowserSupabaseClient } from '@/lib/supabase/client';
  * Mobile PWA stays completely decoupled from Admin Web (no Admin toggle, no /admin links).
  */
 export function DualRoleShell({ initialPortal }: { initialPortal: MobilePortalRole }) {
+  const { t } = useLanguage();
   const {
     isLoading,
     isAuthenticated,
@@ -101,16 +103,16 @@ export function DualRoleShell({ initialPortal }: { initialPortal: MobilePortalRo
           <div className="w-24 h-24 rounded-3xl p-1.5 bg-gradient-to-tr from-primary-700 via-secondary-500 to-primary-600 mx-auto mb-5 shadow-md flex items-center justify-center">
             <img
               src="/images/logo.png"
-              alt="Mầm Non Sương Mai Logo"
+              alt={t('common.school_name')}
               className="w-full h-full object-contain rounded-2xl bg-white p-1"
             />
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-snug">
-            {isTeacherLogin ? 'Cổng Tác Nghiệp Giáo Viên' : 'Sổ Liên Lạc Điện Tử'}
+            {isTeacherLogin ? t('pwa_shell.teacher_portal_title') : t('pwa_shell.parent_portal_title')}
           </h1>
           <p className="text-primary-700 font-bold text-sm sm:text-base mt-1.5 mb-6">
-            Trường Mầm Non Sương Mai
+            {t('pwa_shell.school_full_name')}
           </p>
 
           <button
@@ -137,14 +139,14 @@ export function DualRoleShell({ initialPortal }: { initialPortal: MobilePortalRo
               />
             </svg>
             <span className="text-base sm:text-lg font-bold text-slate-800">
-              {isLoggingIn ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}
+              {isLoggingIn ? t('pwa_shell.connecting_google') : t('pwa_shell.login_with_google')}
             </span>
           </button>
 
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-medium">
             {isTeacherLogin
-              ? 'Dành cho Giáo viên trường Mầm Non Sương Mai.'
-              : 'Dành cho Phụ huynh học sinh trường Mầm Non Sương Mai.'}
+              ? t('pwa_shell.for_teachers')
+              : t('pwa_shell.for_parents')}
           </p>
         </div>
       </div>
@@ -172,23 +174,23 @@ export function DualRoleShell({ initialPortal }: { initialPortal: MobilePortalRo
           <div className="inline-flex items-center justify-center w-14 h-14 bg-slate-100 rounded-2xl text-slate-600 mx-auto">
             <ShieldAlert className="w-7 h-7" />
           </div>
-          <h2 className="text-lg font-bold text-slate-900">Không có quyền truy cập</h2>
+          <h2 className="text-lg font-bold text-slate-900">{t('pwa_shell.no_access_title')}</h2>
           <p className="text-xs text-slate-600">
-            Tài khoản <span className="font-semibold">{email}</span> chưa được cấp vai trò hợp lệ trên cổng di động.
+            {t('pwa_shell.no_access_desc', { email })}
           </p>
           <div className="flex flex-col gap-2">
             <Link
               href="/auth"
               className="w-full py-2.5 bg-slate-800 text-white text-xs font-bold rounded-full"
             >
-              Về trang đăng nhập
+              {t('pwa_shell.back_to_login')}
             </Link>
             <button
               onClick={logout}
               className="w-full py-2.5 bg-slate-100 text-slate-700 text-xs font-semibold rounded-full flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Đăng xuất</span>
+              <span>{t('auth_ext.logout')}</span>
             </button>
           </div>
         </div>

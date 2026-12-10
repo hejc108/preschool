@@ -128,6 +128,19 @@ function translateReasonTag(tag: string, language: string): string {
   return tagMap[tag] || tag;
 }
 
+const PICKUP_REL_KEY_MAP: Record<string, string> = {
+  'Bà Ngoại': 'pwa_parent.rel_maternal_grandma',
+  'Ông Ngoại': 'pwa_parent.rel_maternal_grandpa',
+  'Bà Nội': 'pwa_parent.rel_paternal_grandma',
+  'Ông Nội': 'pwa_parent.rel_paternal_grandpa',
+  'Bác': 'pwa_parent.rel_uncle_elder',
+  'Cô': 'pwa_parent.rel_aunt_paternal',
+  'Chú': 'pwa_parent.rel_uncle_paternal',
+  'Dì': 'pwa_parent.rel_aunt_maternal',
+  'Tài xế': 'pwa_parent.rel_driver',
+  'Người quen / Họ hàng': 'pwa_parent.rel_relative',
+};
+
 const jsonFetcher = async (url: string) => {
   const res = await fetch(url);
   const json = await res.json().catch(() => ({}));
@@ -809,7 +822,7 @@ export function TeacherPortalView() {
       return { ok: true, json };
     } catch (e: any) {
       await mutateAttendance();
-      return { ok: false, json: {}, error: e?.message || 'Lỗi kết nối máy chủ' };
+      return { ok: false, json: {}, error: e?.message || t('pwa_teacher.err_server_connect') };
     }
   };
 
@@ -994,13 +1007,23 @@ export function TeacherPortalView() {
     ).length;
     const unmarkedNote =
       attendanceSummary.unmarked > 0
-        ? `\n(${attendanceSummary.unmarked} bé chưa điểm danh sẽ được ghi nhận Có mặt)`
+        ? t('pwa_teacher.confirm_unmarked_note', { count: attendanceSummary.unmarked })
         : '';
 
     const isUpdate = kitchenReportData?.report && kitchenReportData.report.update_count === 0;
     const confirmMessage = isUpdate
-      ? `Xác nhận cập nhật lại sĩ số báo bếp Lớp ${activeClass.name}: ${officialPresentCount}/${officialStudents.length} suất ăn?${unmarkedNote}\n(Lưu ý: Đây là lần cập nhật phát sinh cuối cùng trong ngày)`
-      : `Xác nhận chốt sĩ số báo bếp Lớp ${activeClass.name}: ${officialPresentCount}/${officialStudents.length} suất ăn?${unmarkedNote}`;
+      ? t('pwa_teacher.confirm_kitchen_update', {
+          className: activeClass.name,
+          present: officialPresentCount,
+          total: officialStudents.length,
+          note: unmarkedNote,
+        })
+      : t('pwa_teacher.confirm_kitchen_finalize', {
+          className: activeClass.name,
+          present: officialPresentCount,
+          total: officialStudents.length,
+          note: unmarkedNote,
+        });
 
     if (typeof window !== 'undefined' && !window.confirm(confirmMessage)) {
       return;
@@ -1051,17 +1074,21 @@ export function TeacherPortalView() {
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        alert(`⚠️ ${json.error || 'Không thể chốt báo bếp'}`);
+        alert(`⚠️ ${json.error || t('pwa_teacher.err_kitchen_finalize')}`);
         await mutateKitchenReport();
         return;
       }
 
       await mutateKitchenReport();
       alert(
-        `⚡ ${json.message || 'Thành công'}\n\n• Lớp: ${activeClass.name}\n• Sĩ số ăn bán trú: ${officialPresentCount}/${officialStudents.length} bé`
+        `⚡ ${json.message || t('pwa_teacher.kitchen_success_title')}\n\n${t('pwa_teacher.kitchen_success_detail', {
+          className: activeClass.name,
+          present: officialPresentCount,
+          total: officialStudents.length,
+        })}`
       );
     } catch (e: any) {
-      alert(`⚠️ Lỗi khi chốt báo bếp: ${e.message || e}`);
+      alert(`⚠️ ${t('pwa_teacher.err_kitchen_prefix', { error: e.message || e })}`);
     } finally {
       setIsFinalizingKitchen(false);
     }
@@ -1074,7 +1101,7 @@ export function TeacherPortalView() {
     const tempMed: MedicationRequest = {
       id: `m-${Date.now()}`,
       student_id: newMedStudentId,
-      student_name: student?.full_name || 'Bé',
+      student_name: student?.full_name || t('common.child'),
       date: new Date().toISOString().split('T')[0],
       time_slot: newMedSlot,
       medication_name: newMedName,
@@ -1104,7 +1131,7 @@ export function TeacherPortalView() {
       }
       mutateAttendance();
     } else if (result.error && result.error !== 'ROLE_SWITCH_CANCELLED') {
-      alert(`⚠️ Không thể lưu phiếu dặn thuốc: ${result.error}`);
+      alert(`⚠️ ${t('pwa_teacher.err_save_med', { error: result.error })}`);
     }
   };
 
@@ -1119,7 +1146,7 @@ export function TeacherPortalView() {
     if (result.ok) {
       mutateAttendance();
     } else if (result.error && result.error !== 'ROLE_SWITCH_CANCELLED') {
-      alert(`⚠️ Không thể cập nhật trạng thái uống thuốc: ${result.error}`);
+      alert(`⚠️ ${t('pwa_teacher.err_update_med', { error: result.error })}`);
     }
   };
 
@@ -1129,7 +1156,7 @@ export function TeacherPortalView() {
     const newEx: MealException = {
       id: `me-${Date.now()}`,
       student_id: selectedStudentForMeal,
-      student_name: student?.full_name || 'Bé',
+      student_name: student?.full_name || t('common.child'),
       date: new Date().toISOString().split('T')[0],
       meal_type: 'LUNCH',
       intake_level: selectedIntakeLevel,
@@ -1148,7 +1175,7 @@ export function TeacherPortalView() {
       mutateAttendance();
       alert(`${t('teacher.btn_save_meal_exception')}: ${student?.full_name}`);
     } else if (result.error && result.error !== 'ROLE_SWITCH_CANCELLED') {
-      alert(`⚠️ Không thể lưu ghi chú bữa ăn: ${result.error}`);
+      alert(`⚠️ ${t('pwa_teacher.err_save_meal', { error: result.error })}`);
     }
   };
 
@@ -1168,7 +1195,7 @@ export function TeacherPortalView() {
       mutateAttendance();
       alert(`✅ ${t('teacher.checkout_done')}`);
     } else if (result.error && result.error !== 'ROLE_SWITCH_CANCELLED') {
-      alert(`⚠️ Không thể cập nhật trả trẻ: ${result.error}`);
+      alert(`⚠️ ${t('pwa_teacher.err_checkout', { error: result.error })}`);
     }
   };
 
@@ -1187,7 +1214,7 @@ export function TeacherPortalView() {
     if (result.ok) {
       mutateAttendance();
     } else if (result.error && result.error !== 'ROLE_SWITCH_CANCELLED') {
-      alert(`⚠️ Không thể xác nhận trả trẻ: ${result.error}`);
+      alert(`⚠️ ${t('pwa_teacher.err_confirm_checkout', { error: result.error })}`);
     }
   };
 
@@ -1210,7 +1237,7 @@ export function TeacherPortalView() {
     if (result.ok) {
       mutateAttendance();
     } else if (result.error && result.error !== 'ROLE_SWITCH_CANCELLED') {
-      alert(`⚠️ Không thể lưu ghi nhận đón muộn: ${result.error}`);
+      alert(`⚠️ ${t('pwa_teacher.err_late_pickup', { error: result.error })}`);
     }
   };
 
@@ -1234,7 +1261,7 @@ export function TeacherPortalView() {
         {avatarUrl ? (
           <img
             src={avatarUrl}
-            alt={fullName || 'Giáo viên'}
+            alt={fullName || t('teacher.app_title')}
             className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-white/40 shrink-0"
           />
         ) : (
@@ -1265,10 +1292,10 @@ export function TeacherPortalView() {
               <AlertCircle className="w-7 h-7" />
             </div>
             <h2 className="text-lg font-bold text-slate-900 mb-2">
-              Chưa thể tải danh sách lớp giảng dạy
+              {t('pwa_teacher.err_load_classes_title')}
             </h2>
             <p className="text-slate-600 text-xs leading-relaxed mb-5">
-              Kết nối máy chủ hoặc phiên phân quyền vừa được làm mới. Vui lòng thử tải lại để đồng bộ lớp của bạn.
+              {t('pwa_teacher.err_load_classes_desc')}
             </p>
             <button
               onClick={handleRefreshClassAssignment}
@@ -1276,14 +1303,14 @@ export function TeacherPortalView() {
               className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-white font-bold text-sm rounded-full transition-all shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${refreshingClass ? 'animate-spin' : ''}`} />
-              <span>Thử tải lại phân công lớp</span>
+              <span>{t('pwa_teacher.btn_retry_classes')}</span>
             </button>
             <button
               onClick={logout}
               className="w-full mt-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-full transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5 text-slate-500" />
-              <span>Đăng xuất</span>
+              <span>{t('admin.sidebar.logout')}</span>
             </button>
           </div>
         </div>
@@ -1303,14 +1330,14 @@ export function TeacherPortalView() {
               <ShieldAlert className="w-7 h-7" />
             </div>
             <h2 className="text-lg font-bold text-slate-900 mb-2">
-              Tài khoản Giáo viên chưa phân công lớp
+              {t('pwa_teacher.no_class_title')}
             </h2>
             <p className="text-slate-600 text-xs leading-relaxed mb-5">
-              Vui lòng liên hệ Ban Giám Hiệu để được xếp lớp giảng dạy.
+              {t('pwa_teacher.no_class_desc')}
             </p>
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 font-medium mb-5 flex items-center justify-center gap-2">
               <Phone className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>Hotline Ban Giám Hiệu: <strong>028.3896.1234</strong></span>
+              <span>{t('pwa_teacher.board_hotline')} <strong>028.3896.1234</strong></span>
             </div>
             <button
               onClick={handleRefreshClassAssignment}
@@ -1318,14 +1345,14 @@ export function TeacherPortalView() {
               className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-white font-bold text-sm rounded-full transition-all shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${refreshingClass ? 'animate-spin' : ''}`} />
-              <span>Kiểm tra lại phân công</span>
+              <span>{t('pwa_teacher.btn_recheck_assignment')}</span>
             </button>
             <button
               onClick={logout}
               className="w-full mt-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-full transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5 text-slate-500" />
-              <span>Đăng xuất</span>
+              <span>{t('admin.sidebar.logout')}</span>
             </button>
           </div>
         </div>
@@ -1341,7 +1368,7 @@ export function TeacherPortalView() {
           {avatarUrl ? (
             <img
               src={avatarUrl}
-              alt={fullName || 'Giáo viên'}
+              alt={fullName || t('teacher.app_title')}
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-white/40 shrink-0"
             />
           ) : (
@@ -1367,7 +1394,7 @@ export function TeacherPortalView() {
                   >
                     {assignedClasses.map((c) => (
                       <option key={c.id} value={c.id} className="text-slate-900 font-bold bg-white">
-                        Lớp {c.name}
+                        {t('pwa_teacher.class_label', { name: c.name })}
                       </option>
                     ))}
                   </select>
@@ -1376,7 +1403,7 @@ export function TeacherPortalView() {
               </div>
             ) : (
               <p className="text-[11px] text-rose-100 font-medium leading-tight truncate line-clamp-1">
-                {activeClass ? `Lớp ${activeClass.name}` : t('common.school_name')}
+                {activeClass ? t('pwa_teacher.class_label', { name: activeClass.name }) : t('common.school_name')}
               </p>
             )}
           </div>
@@ -1389,7 +1416,8 @@ export function TeacherPortalView() {
           <button
             onClick={logout}
             className="p-1 sm:p-1.5 bg-white/15 hover:bg-white/25 text-white rounded-full transition-colors cursor-pointer shrink-0"
-            title="Đăng xuất"
+            title={t('admin.sidebar.logout')}
+            aria-label={t('admin.sidebar.logout')}
           >
             <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
           </button>
@@ -1400,7 +1428,7 @@ export function TeacherPortalView() {
       {classesError && cachedClasses.length > 0 && (
         <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-amber-800">
           <span className="truncate font-medium">
-            Đang hiển thị phân công đã lưu • Chưa đồng bộ được máy chủ
+            {t('pwa_teacher.cached_assignment_banner')}
           </span>
           <button
             type="button"
@@ -1408,7 +1436,7 @@ export function TeacherPortalView() {
             disabled={refreshingClass}
             className="font-bold text-primary-700 hover:underline shrink-0 cursor-pointer"
           >
-            Đồng bộ lại
+            {t('pwa_teacher.btn_resync')}
           </button>
         </div>
       )}
@@ -1417,7 +1445,7 @@ export function TeacherPortalView() {
       {assignedClasses.length > 1 && (
         <div className="bg-primary-800/95 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto border-b border-primary-600/40 sticky top-[44px] sm:top-[48px] z-10 shadow-2xs">
           <span className="text-[10px] text-rose-200 whitespace-nowrap font-semibold flex items-center gap-1 shrink-0">
-            <Layers className="w-3 h-3 text-rose-200" /> Chọn lớp:
+            <Layers className="w-3 h-3 text-rose-200" /> {t('pwa_teacher.select_class')}
           </span>
           <div className="flex items-center gap-1">
             {assignedClasses.map((c) => {
@@ -1445,26 +1473,26 @@ export function TeacherPortalView() {
       <div className="grid grid-cols-4 bg-white border-b border-slate-200 text-[11px] font-bold text-center">
         <button
           onClick={() => setActiveTab('ATTENDANCE')}
-          className={`py-3 transition-all border-b-2 flex flex-col items-center gap-1 cursor-pointer ${
+          className={`py-3 px-1 transition-all border-b-2 flex flex-col items-center gap-1 cursor-pointer min-w-0 ${
             activeTab === 'ATTENDANCE'
               ? 'border-primary-700 text-primary-700 bg-rose-50/60 font-extrabold'
               : 'border-transparent text-slate-400'
           }`}
         >
-          <UserCheck className="w-4 h-4" />
-          <span>{t('teacher.tab_attendance')}</span>
+          <UserCheck className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full leading-tight">{t('teacher.tab_attendance')}</span>
         </button>
 
         <button
           onClick={() => setActiveTab('MEDICATION')}
-          className={`py-3 transition-all border-b-2 flex flex-col items-center gap-1 relative cursor-pointer ${
+          className={`py-3 px-1 transition-all border-b-2 flex flex-col items-center gap-1 relative cursor-pointer min-w-0 ${
             activeTab === 'MEDICATION'
               ? 'border-primary-700 text-primary-700 bg-rose-50/60 font-extrabold'
               : 'border-transparent text-slate-400'
           }`}
         >
-          <HeartPulse className="w-4 h-4" />
-          <span>{t('teacher.tab_medication')}</span>
+          <HeartPulse className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full leading-tight">{t('teacher.tab_medication')}</span>
           {medications.filter((m) => m.status === 'PENDING').length > 0 && (
             <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-[#86EFAC] ring-1 ring-slate-300" />
           )}
@@ -1472,26 +1500,26 @@ export function TeacherPortalView() {
 
         <button
           onClick={() => setActiveTab('MEALS')}
-          className={`py-3 transition-all border-b-2 flex flex-col items-center gap-1 cursor-pointer ${
+          className={`py-3 px-1 transition-all border-b-2 flex flex-col items-center gap-1 cursor-pointer min-w-0 ${
             activeTab === 'MEALS'
               ? 'border-primary-700 text-primary-700 bg-rose-50/60 font-extrabold'
               : 'border-transparent text-slate-400'
           }`}
         >
-          <Utensils className="w-4 h-4" />
-          <span>{t('teacher.tab_meals')}</span>
+          <Utensils className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full leading-tight">{t('teacher.tab_meals')}</span>
         </button>
 
         <button
           onClick={() => setActiveTab('CHECKOUT')}
-          className={`py-3 transition-all border-b-2 flex flex-col items-center gap-1 cursor-pointer ${
+          className={`py-3 px-1 transition-all border-b-2 flex flex-col items-center gap-1 cursor-pointer min-w-0 ${
             activeTab === 'CHECKOUT'
               ? 'border-primary-700 text-primary-700 bg-rose-50/60 font-extrabold'
               : 'border-transparent text-slate-400'
           }`}
         >
-          <LogOut className="w-4 h-4" />
-          <span>{t('teacher.tab_checkout')}</span>
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full leading-tight">{t('teacher.tab_checkout')}</span>
         </button>
       </div>
 
@@ -1506,9 +1534,9 @@ export function TeacherPortalView() {
             <div className="p-3.5 bg-slate-100 border border-slate-300 rounded-2xl text-xs text-slate-700 flex items-center gap-2.5 shadow-2xs">
               <span className="text-xl shrink-0">📅</span>
               <div>
-                <p className="font-bold text-slate-800">Thông báo cuối tuần:</p>
+                <p className="font-bold text-slate-800">{t('pwa_teacher.weekend_banner_title')}</p>
                 <p className="text-[11px] text-slate-600 mt-0.5">
-                  Hôm nay là cuối tuần - Trường nghỉ học, hệ thống đóng điểm danh &amp; báo bếp
+                  {t('pwa_teacher.weekend_banner_desc')}
                 </p>
               </div>
             </div>
@@ -1519,31 +1547,31 @@ export function TeacherPortalView() {
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] leading-snug text-slate-600 font-semibold min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 {(isWaitingInitialClasses || showLoadingStudents) && officialStudents.length === 0 ? (
-                  <span>Sĩ số: -- • Có mặt: -- • Nghỉ có phép: -- • Chưa điểm danh: --</span>
+                  <span>{t('pwa_teacher.summary_loading')}</span>
                 ) : (
                   <>
                     <span className="whitespace-nowrap">
-                      Sĩ số: <strong className="text-slate-900">{attendanceSummary.total}</strong>
+                      {t('pwa_teacher.stat_total')} <strong className="text-slate-900">{attendanceSummary.total}</strong>
                     </span>
                     <span className="text-slate-300">•</span>
                     <span className="whitespace-nowrap">
-                      Có mặt: <strong className="text-emerald-700">{attendanceSummary.present}</strong>
+                      {t('pwa_teacher.stat_present')} <strong className="text-emerald-700">{attendanceSummary.present}</strong>
                     </span>
                     <span className="text-slate-300">•</span>
                     <span className="whitespace-nowrap">
-                      Nghỉ có phép:{' '}
+                      {t('pwa_teacher.stat_excused')}{' '}
                       <strong className="text-amber-700">{attendanceSummary.excused}</strong>
                     </span>
                     <span className="text-slate-300">•</span>
                     <span className="whitespace-nowrap">
-                      Chưa điểm danh:{' '}
+                      {t('pwa_teacher.stat_unmarked')}{' '}
                       <strong className="text-slate-800">{attendanceSummary.unmarked}</strong>
                     </span>
                     {attendanceSummary.unexcused > 0 && (
                       <>
                         <span className="text-slate-300">•</span>
                         <span className="whitespace-nowrap">
-                          Vắng: <strong className="text-rose-600">{attendanceSummary.unexcused}</strong>
+                          {t('pwa_teacher.stat_absent')} <strong className="text-rose-600">{attendanceSummary.unexcused}</strong>
                         </span>
                       </>
                     )}
@@ -1565,10 +1593,10 @@ export function TeacherPortalView() {
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {(
                 [
-                  { key: 'ALL', label: 'Tất cả', count: attendanceSummary.total },
-                  { key: 'UNMARKED', label: 'Chưa điểm danh', count: attendanceSummary.unmarked },
-                  { key: 'PRESENT', label: 'Có mặt', count: attendanceSummary.present },
-                  { key: 'EXCUSED', label: 'Nghỉ có phép', count: attendanceSummary.excused },
+                  { key: 'ALL', label: t('pwa_teacher.filter_all'), count: attendanceSummary.total },
+                  { key: 'UNMARKED', label: t('pwa_teacher.filter_unmarked'), count: attendanceSummary.unmarked },
+                  { key: 'PRESENT', label: t('pwa_teacher.filter_present'), count: attendanceSummary.present },
+                  { key: 'EXCUSED', label: t('pwa_teacher.filter_excused'), count: attendanceSummary.excused },
                 ] as const
               ).map((pill) => {
                 const isSelected = attendanceFilter === pill.key;
@@ -1602,14 +1630,14 @@ export function TeacherPortalView() {
           {absencesError && pendingAbsences.length === 0 && (
             <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2 text-[11px] text-amber-800">
               <span className="truncate font-medium">
-                Chưa tải được đơn xin nghỉ chờ duyệt của lớp.
+                {t('pwa_teacher.err_load_absences')}
               </span>
               <button
                 type="button"
                 onClick={() => void mutateAbsences()}
                 className="font-bold text-primary-700 hover:underline shrink-0 cursor-pointer"
               >
-                Thử lại
+                {t('pwa_teacher.btn_retry')}
               </button>
             </div>
           )}
@@ -1617,13 +1645,13 @@ export function TeacherPortalView() {
           {/* Top Action Queue: STRICTLY PENDING leave requests for selected class & today; collapsed when 0 */}
           {pendingAbsences.length > 0 && (
             <section
-              aria-label="Đơn xin nghỉ chờ duyệt"
+              aria-label={t('pwa_teacher.pending_absences_title')}
               className="bg-rose-50/50 border border-rose-200/80 rounded-2xl p-3 space-y-2.5 shadow-2xs"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
                   <AlertCircle className="w-4 h-4 text-primary-700 shrink-0" />
-                  <span>Đơn xin nghỉ chờ duyệt</span>
+                  <span>{t('pwa_teacher.pending_absences_title')}</span>
                 </h3>
                 <span className="px-2 py-0.5 rounded-full bg-primary-700 text-white text-[10px] font-extrabold">
                   {pendingAbsences.length}
@@ -1645,18 +1673,20 @@ export function TeacherPortalView() {
                           <span className="truncate text-sm">{abs.student_name}</span>
                           {isOwnChild && (
                             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold shrink-0">
-                              Con của bạn
+                              {t('pwa_teacher.own_child_badge')}
                             </span>
                           )}
                         </span>
                         <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border shrink-0 ${
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border shrink-0 whitespace-nowrap ${
                             abs.is_fee_credited
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-slate-100 text-slate-600 border-slate-200'
                           }`}
                         >
-                          {abs.status === 'SUBMITTED_LATE' ? 'Báo muộn (≥08:30)' : 'Hợp lệ (<08:30)'}
+                          {abs.status === 'SUBMITTED_LATE'
+                            ? t('pwa_teacher.badge_late_830')
+                            : t('pwa_teacher.badge_valid_830')}
                         </span>
                       </div>
 
@@ -1681,7 +1711,7 @@ export function TeacherPortalView() {
                           onClick={() => handleUpdateAbsenceStatus(abs.id, 'REJECTED')}
                           className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 font-semibold rounded-full text-xs transition-colors cursor-pointer"
                         >
-                          Từ chối
+                          {t('pwa_teacher.btn_reject')}
                         </button>
                         <button
                           type="button"
@@ -1690,7 +1720,7 @@ export function TeacherPortalView() {
                           className="px-3.5 py-1.5 bg-primary-700 hover:bg-primary-800 disabled:opacity-50 text-white font-bold rounded-full text-xs transition-colors cursor-pointer flex items-center gap-1"
                         >
                           <Check className="w-3.5 h-3.5 shrink-0" />
-                          <span>{isBusy ? 'Đang xử lý...' : 'Duyệt đơn'}</span>
+                          <span>{isBusy ? t('pwa_teacher.btn_processing') : t('pwa_teacher.btn_approve')}</span>
                         </button>
                       </div>
                     </div>
@@ -1709,19 +1739,19 @@ export function TeacherPortalView() {
             </div>
           ) : students.length === 0 ? (
             <div className="py-14 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
-              Chưa có học sinh nào trong Lớp {activeClass?.name || '...'}.
+              {t('pwa_teacher.empty_class', { name: activeClass?.name || '...' })}
             </div>
           ) : filteredStudents.length === 0 ? (
             <div className="py-10 text-center text-slate-500 text-xs bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-2">
               <p className="font-semibold text-slate-700">
-                Không có học sinh nào thuộc mục lọc này.
+                {t('pwa_teacher.empty_filter')}
               </p>
               <button
                 type="button"
                 onClick={() => setAttendanceFilter('ALL')}
                 className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
               >
-                Xem tất cả ({attendanceSummary.total})
+                {t('pwa_teacher.btn_view_all_count', { count: attendanceSummary.total })}
               </button>
             </div>
           ) : (
@@ -1776,8 +1806,8 @@ export function TeacherPortalView() {
                               {student.student_code}
                             </span>
                             {isUnmarked && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 font-semibold">
-                                Chưa điểm danh
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 font-semibold whitespace-nowrap">
+                                {t('pwa_teacher.badge_unmarked')}
                               </span>
                             )}
                           </div>
@@ -1786,12 +1816,12 @@ export function TeacherPortalView() {
 
                       <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
                         {isAbsentExcused && (
-                          <span className="text-[10px] px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full font-bold">
-                            Nghỉ có phép
+                          <span className="text-[10px] px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-full font-bold whitespace-nowrap">
+                            {t('pwa_teacher.badge_excused_short')}
                           </span>
                         )}
                         {hasMedToday && (
-                          <span className="text-[10px] px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold flex items-center gap-1">
+                          <span className="text-[10px] px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold flex items-center gap-1 whitespace-nowrap">
                             {language === 'en' ? 'Medication' : 'Có dặn thuốc'}
                           </span>
                         )}
@@ -1806,7 +1836,9 @@ export function TeacherPortalView() {
                     {isAbsentExcused && (excusedReason || multiDayRange) && (
                       <div className="px-2.5 py-1.5 rounded-xl bg-amber-50/70 border border-amber-200/70 text-[11px] text-amber-900 flex items-center justify-between gap-2">
                         <span className="truncate">
-                          {excusedReason ? `Lý do: ${excusedReason}` : 'Đã duyệt đơn xin nghỉ'}
+                          {excusedReason
+                            ? t('pwa_teacher.excused_reason_prefix', { reason: excusedReason })
+                            : t('pwa_teacher.excused_approved_default')}
                         </span>
                         {multiDayRange && (
                           <span className="font-mono text-[10px] text-amber-700 shrink-0">
@@ -1855,7 +1887,7 @@ export function TeacherPortalView() {
                             : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
                         }`}
                       >
-                        {isAbsentExcused ? 'Nghỉ có phép' : t('teacher.btn_absent')}
+                        {isAbsentExcused ? t('pwa_teacher.badge_excused_short') : t('teacher.btn_absent')}
                       </button>
                     </div>
                   </div>
@@ -1875,7 +1907,7 @@ export function TeacherPortalView() {
               const formatSubmittedTime = (isoString?: string) => {
                 if (!isoString) return '';
                 try {
-                  return new Intl.DateTimeFormat('vi-VN', {
+                  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'vi-VN', {
                     timeZone: 'Asia/Ho_Chi_Minh',
                     hour: '2-digit',
                     minute: '2-digit',
@@ -1896,7 +1928,7 @@ export function TeacherPortalView() {
                     disabled
                     className="w-full py-3.5 px-4 rounded-full font-bold text-sm bg-slate-100 text-slate-400 border border-slate-200 shadow-2xs flex items-center justify-center gap-2 cursor-not-allowed"
                   >
-                    <span>📅 Cuối tuần - Trường nghỉ học</span>
+                    <span>{t('pwa_teacher.kitchen_weekend')}</span>
                   </button>
                 );
               }
@@ -1909,7 +1941,7 @@ export function TeacherPortalView() {
                   >
                     <Lock className="w-4 h-4 shrink-0 text-slate-400" />
                     <span className="truncate">
-                      🔒 Đã khóa chốt bếp (Sau 08:00) - Liên hệ BGH nếu cần điều chỉnh
+                      {t('pwa_teacher.kitchen_locked_8am')}
                     </span>
                   </button>
                 );
@@ -1923,8 +1955,10 @@ export function TeacherPortalView() {
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span className="truncate">
-                      ✓ Đã cập nhật lúc {submittedTime || 'sáng nay'} (
-                      {report?.final_count ?? officialStudents.length} suất) - Đã hết lượt sửa
+                      {t('pwa_teacher.kitchen_max_updates', {
+                        time: submittedTime || t('pwa_teacher.this_morning'),
+                        count: report?.final_count ?? officialStudents.length,
+                      })}
                     </span>
                   </button>
                 );
@@ -1940,10 +1974,11 @@ export function TeacherPortalView() {
                     <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
                     <span className="truncate">
                       {isFinalizingKitchen
-                        ? 'Đang cập nhật...'
-                        : `✓ Đã chốt lúc ${submittedTime || 'sáng nay'} (${
-                            report?.final_count ?? officialStudents.length
-                          } suất) - Bấm để cập nhật lại (còn 1 lần)`}
+                        ? t('pwa_teacher.kitchen_updating')
+                        : t('pwa_teacher.kitchen_can_update', {
+                            time: submittedTime || t('pwa_teacher.this_morning'),
+                            count: report?.final_count ?? officialStudents.length,
+                          })}
                     </span>
                   </button>
                 );
@@ -1957,7 +1992,9 @@ export function TeacherPortalView() {
                 >
                   <Sparkles className="w-5 h-5 text-white shrink-0" />
                   <span>
-                    {isFinalizingKitchen ? 'Đang chốt báo bếp...' : t('teacher.btn_dispatch_kitchen')}
+                    {isFinalizingKitchen
+                      ? t('pwa_teacher.kitchen_finalizing')
+                      : t('teacher.btn_dispatch_kitchen')}
                   </span>
                 </button>
               );
@@ -2148,11 +2185,7 @@ export function TeacherPortalView() {
 
           <div className="p-3.5 bg-sky-50 border border-sky-200 rounded-convent text-xs space-y-1 text-slate-800">
             <span className="font-bold text-sky-900 block">{t('teacher.meal_rules_title')}</span>
-            <p className="text-slate-700">
-              <code className="font-mono text-emerald-600 font-bold">LUNCH</code> •{' '}
-              <code className="font-mono text-sky-700 font-bold">intake_level</code> &amp;{' '}
-              <code className="font-mono text-sky-700 font-bold">reason_tags</code>.
-            </p>
+            <p className="text-slate-700">{t('pwa_teacher.meal_rules_desc')}</p>
           </div>
 
           <form
@@ -2207,7 +2240,9 @@ export function TeacherPortalView() {
             </div>
 
             <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">Reason Tags (*)</label>
+              <label className="block text-slate-700 font-semibold mb-1.5">
+                {t('pwa_teacher.meal_reason_tags_label')}
+              </label>
               <div className="flex flex-wrap gap-2">
                 {['#Biếng_ăn', '#Chỉ_uống_canh', '#Khó_tiêu', '#Mệt_mỏi', '#Dị_ứng_thức_ăn'].map(
                   (tag) => {
@@ -2310,7 +2345,7 @@ export function TeacherPortalView() {
             </div>
           ) : students.length === 0 ? (
             <div className="py-14 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
-              Chưa có học sinh nào trong Lớp {activeClass?.name || '...'}.
+              {t('pwa_teacher.empty_class', { name: activeClass?.name || '...' })}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -2324,7 +2359,7 @@ export function TeacherPortalView() {
                     key={student.id}
                     className="p-3.5 bg-white border border-slate-200 rounded-convent text-xs shadow-sm space-y-2.5"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-3 min-w-0">
                         {student.avatar_url ? (
                           <img
@@ -2357,16 +2392,16 @@ export function TeacherPortalView() {
                           <button
                             type="button"
                             onClick={() => setViewPickupStudentId(student.id)}
-                            className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-pill font-bold flex items-center gap-1 transition-all shadow-2xs cursor-pointer"
+                            className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-pill font-bold flex items-center gap-1 transition-all shadow-2xs cursor-pointer whitespace-nowrap"
                           >
-                            <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Đối soát ({activePickups.length})</span>
+                            <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{t('pwa_teacher.btn_verify_pickups', { count: activePickups.length })}</span>
                           </button>
                         )}
 
                         {student.checkedOut ? (
-                          <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-pill font-bold flex items-center gap-1 shrink-0">
-                            <Check className="w-3.5 h-3.5" /> {t('teacher.checkout_done')}
+                          <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-pill font-bold flex items-center gap-1 shrink-0 whitespace-nowrap">
+                            <Check className="w-3.5 h-3.5 shrink-0" /> {t('teacher.checkout_done')}
                           </span>
                         ) : (
                           <button
@@ -2374,9 +2409,9 @@ export function TeacherPortalView() {
                               setLateStudentId(student.id);
                               setShowLateCheckoutModal(true);
                             }}
-                            className="px-3.5 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-pill font-bold transition-all shadow flex items-center gap-1 shrink-0 cursor-pointer"
+                            className="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-pill font-bold transition-all shadow flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
                           >
-                            <UserCheck className="w-3.5 h-3.5" />
+                            <UserCheck className="w-3.5 h-3.5 shrink-0" />
                             <span>{t('teacher.checkout_late')}</span>
                           </button>
                         )}
@@ -2387,36 +2422,40 @@ export function TeacherPortalView() {
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] bg-slate-50/70 -mx-3.5 -mb-3.5 px-3.5 py-2 rounded-b-convent">
                         <div className="flex items-center gap-2 overflow-x-auto py-0.5">
                           <span className="text-[10px] text-slate-500 font-semibold shrink-0">
-                            Người đón ủy quyền:
+                            {t('pwa_teacher.authorized_pickups_label')}
                           </span>
-                          {activePickups.map((p: AuthorizedPickup) => (
-                            <div
-                              key={p.id}
-                              onClick={() => setViewPickupStudentId(student.id)}
-                              className="inline-flex items-center gap-1.5 bg-white border border-emerald-200 rounded-pill px-2 py-0.5 text-[11px] cursor-pointer hover:border-emerald-400 transition-all shrink-0"
-                            >
-                              {p.avatar_url ? (
-                                <img
-                                  src={p.avatar_url}
-                                  alt={p.name}
-                                  className="w-4 h-4 rounded-full object-cover border border-emerald-500 shrink-0"
-                                />
-                              ) : (
-                                <div className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold flex items-center justify-center shrink-0">
-                                  {p.name.charAt(0)}
-                                </div>
-                              )}
-                              <span className="font-bold text-slate-800">{p.name}</span>
-                              <span className="text-[10px] text-slate-500">({p.relationship})</span>
-                            </div>
-                          ))}
+                          {activePickups.map((p: AuthorizedPickup) => {
+                            const relKey = PICKUP_REL_KEY_MAP[p.relationship];
+                            const relDisplay = relKey ? t(relKey) : p.relationship;
+                            return (
+                              <div
+                                key={p.id}
+                                onClick={() => setViewPickupStudentId(student.id)}
+                                className="inline-flex items-center gap-1.5 bg-white border border-emerald-200 rounded-pill px-2 py-0.5 text-[11px] cursor-pointer hover:border-emerald-400 transition-all shrink-0"
+                              >
+                                {p.avatar_url ? (
+                                  <img
+                                    src={p.avatar_url}
+                                    alt={p.name}
+                                    className="w-4 h-4 rounded-full object-cover border border-emerald-500 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold flex items-center justify-center shrink-0">
+                                    {p.name.charAt(0)}
+                                  </div>
+                                )}
+                                <span className="font-bold text-slate-800">{p.name}</span>
+                                <span className="text-[10px] text-slate-500">({relDisplay})</span>
+                              </div>
+                            );
+                          })}
                         </div>
                         <button
                           type="button"
                           onClick={() => setViewPickupStudentId(student.id)}
-                          className="text-[11px] text-emerald-700 font-bold hover:underline shrink-0 ml-2 cursor-pointer"
+                          className="text-[11px] text-emerald-700 font-bold hover:underline shrink-0 ml-2 cursor-pointer whitespace-nowrap"
                         >
-                          Đối chiếu →
+                          {t('pwa_teacher.btn_verify_arrow')}
                         </button>
                       </div>
                     )}
@@ -2444,7 +2483,7 @@ export function TeacherPortalView() {
                     <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
                       <h3 className="font-bold text-sky-900 text-sm flex items-center gap-1.5">
                         <UserCheck className="w-4 h-4 text-emerald-600" />
-                        <span>Đối Soát Người Đón Bé</span>
+                        <span>{t('pwa_teacher.modal_verify_pickup_title')}</span>
                       </h3>
                       <button
                         type="button"
@@ -2478,56 +2517,64 @@ export function TeacherPortalView() {
                     <div className="space-y-2">
                       {activePickups.length === 0 ? (
                         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-600 text-xs">
-                          Bé chưa có người đón ủy quyền hợp lệ. Chỉ phụ huynh ruột mới được nhận trẻ.
+                          {t('pwa_teacher.no_active_pickups')}
                         </div>
                       ) : (
-                        activePickups.map((pickup: AuthorizedPickup) => (
-                          <div
-                            key={pickup.id}
-                            className="p-3 bg-emerald-50/50 border-2 border-emerald-300 rounded-2xl flex items-center justify-between gap-3"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              {pickup.avatar_url ? (
-                                <img
-                                  src={pickup.avatar_url}
-                                  alt={pickup.name}
-                                  className="w-14 h-14 rounded-full border-2 border-emerald-500 object-cover shrink-0"
-                                />
-                              ) : (
-                                <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-800 border-2 border-emerald-400 font-bold text-base flex items-center justify-center shrink-0">
-                                  {pickup.name?.charAt(0) || 'U'}
+                        activePickups.map((pickup: AuthorizedPickup) => {
+                          const relKey = PICKUP_REL_KEY_MAP[pickup.relationship];
+                          const relDisplay = relKey ? t(relKey) : pickup.relationship;
+                          return (
+                            <div
+                              key={pickup.id}
+                              className="p-3 bg-emerald-50/50 border-2 border-emerald-300 rounded-2xl flex items-center justify-between gap-3"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                {pickup.avatar_url ? (
+                                  <img
+                                    src={pickup.avatar_url}
+                                    alt={pickup.name}
+                                    className="w-14 h-14 rounded-full border-2 border-emerald-500 object-cover shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-800 border-2 border-emerald-400 font-bold text-base flex items-center justify-center shrink-0">
+                                    {pickup.name?.charAt(0) || 'U'}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <span className="px-2 py-0.5 bg-white text-emerald-800 font-bold text-[10px] rounded-pill border border-emerald-300">
+                                    {relDisplay}
+                                  </span>
+                                  <h4 className="font-extrabold text-slate-900 text-sm truncate mt-0.5">
+                                    {pickup.name}
+                                  </h4>
+                                  <a
+                                    href={`tel:${pickup.phone}`}
+                                    className="text-sky-700 font-mono font-bold text-xs inline-flex items-center gap-1 mt-0.5 hover:underline"
+                                  >
+                                    <Phone className="w-3 h-3 fill-current" />
+                                    <span>{pickup.phone}</span>
+                                  </a>
                                 </div>
-                              )}
-                              <div className="min-w-0">
-                                <span className="px-2 py-0.5 bg-white text-emerald-800 font-bold text-[10px] rounded-pill border border-emerald-300">
-                                  {pickup.relationship}
-                                </span>
-                                <h4 className="font-extrabold text-slate-900 text-sm truncate mt-0.5">
-                                  {pickup.name}
-                                </h4>
-                                <a
-                                  href={`tel:${pickup.phone}`}
-                                  className="text-sky-700 font-mono font-bold text-xs inline-flex items-center gap-1 mt-0.5 hover:underline"
-                                >
-                                  <Phone className="w-3 h-3 fill-current" />
-                                  <span>{pickup.phone}</span>
-                                </a>
                               </div>
                             </div>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
 
                       {inactivePickups.length > 0 && (
                         <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl space-y-1">
                           <span className="font-bold text-rose-700 text-[11px] block">
-                            ⚠️ Người đón đang tạm ngưng ({inactivePickups.length}):
+                            {t('pwa_teacher.paused_pickups_title', { count: inactivePickups.length })}
                           </span>
-                          {inactivePickups.map((ip: AuthorizedPickup) => (
-                            <div key={ip.id} className="text-[11px] text-rose-800">
-                              • {ip.name} ({ip.relationship}) - {ip.phone}
-                            </div>
-                          ))}
+                          {inactivePickups.map((ip: AuthorizedPickup) => {
+                            const relKey = PICKUP_REL_KEY_MAP[ip.relationship];
+                            const relDisplay = relKey ? t(relKey) : ip.relationship;
+                            return (
+                              <div key={ip.id} className="text-[11px] text-rose-800">
+                                • {ip.name} ({relDisplay}) - {ip.phone}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -2559,7 +2606,7 @@ export function TeacherPortalView() {
                         onClick={() => setViewPickupStudentId(null)}
                         className="w-1/3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-pill cursor-pointer"
                       >
-                        Đóng
+                        {t('pwa_notifications.close')}
                       </button>
                       {!st.checkedOut && (
                         <button
@@ -2573,8 +2620,8 @@ export function TeacherPortalView() {
                           }}
                           className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-pill shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Check className="w-4 h-4" />
-                          <span>Xác nhận khớp - Trả trẻ</span>
+                          <Check className="w-4 h-4 shrink-0" />
+                          <span>{t('pwa_teacher.btn_confirm_handover')}</span>
                         </button>
                       )}
                     </div>

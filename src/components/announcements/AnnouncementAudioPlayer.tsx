@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, Volume2, AlertCircle } from 'lucide-react';
 import { getVoiceOption } from '@/lib/announcements/ttsVoices';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 export interface AnnouncementAudioPlayerProps {
   audioUrl?: string | null;
@@ -20,6 +21,7 @@ export function AnnouncementAudioPlayer({
   voiceType,
   className = '',
 }: AnnouncementAudioPlayerProps) {
+  const { t } = useLanguage();
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
@@ -165,7 +167,7 @@ export function AnnouncementAudioPlayer({
                 ? 'opacity-60 cursor-not-allowed'
                 : 'hover:bg-rose-50 hover:shadow-lg cursor-pointer'
             }`}
-            aria-label={isPlaying ? 'Tạm dừng giọng đọc' : 'Phát giọng đọc thông báo'}
+            aria-label={isPlaying ? t('pwa_announcements.audio_pause_aria') : t('pwa_announcements.audio_play_aria')}
           >
             {isPlaying ? (
               <Pause className="w-5 h-5 fill-[#D32F2F] text-[#D32F2F]" />
@@ -184,10 +186,10 @@ export function AnnouncementAudioPlayer({
             </div>
             <p className="text-[10px] text-red-100/90 truncate mt-0.5">
               {isError
-                ? 'Không thể tải file âm thanh'
+                ? t('pwa_announcements.audio_load_error')
                 : isPlaying
-                ? 'Đang phát qua loa máy...'
-                : 'Bấm Play để nghe giọng đọc AI & Nhạc nền'}
+                ? t('pwa_announcements.audio_playing')
+                : t('pwa_announcements.audio_tap_play')}
             </p>
           </div>
         </div>
@@ -199,8 +201,8 @@ export function AnnouncementAudioPlayer({
             onClick={handleReplay}
             disabled={isError}
             className="p-1.5 rounded-full hover:bg-white/20 text-white/90 hover:text-white transition cursor-pointer active:scale-95"
-            title="Phát lại từ đầu"
-            aria-label="Phát lại từ đầu"
+            title={t('pwa_announcements.audio_replay')}
+            aria-label={t('pwa_announcements.audio_replay')}
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -233,7 +235,7 @@ export function AnnouncementAudioPlayer({
       {isError && (
         <div className="flex items-center gap-1 text-[10px] text-amber-200 bg-black/20 px-2 py-0.5 rounded">
           <AlertCircle className="w-3 h-3 shrink-0" />
-          <span>Tệp âm thanh trên máy chủ chưa khả dụng.</span>
+          <span>{t('pwa_announcements.audio_unavailable')}</span>
         </div>
       )}
     </div>

@@ -185,13 +185,13 @@ export function AuthClient() {
             await processUserRouting(userEmail, fullName, avatarUrl, accessToken);
             return;
           } else {
-            setAuthError('Không xác định được email từ mã đăng nhập');
+            setAuthError(t('auth_ext.err_no_email'));
             window.history.replaceState({}, '', '/auth');
             setLoading(false);
             return;
           }
         } catch (err: any) {
-          setAuthError(err?.message || 'Lỗi runtime khi xử lý xác thực');
+          setAuthError(err?.message || t('auth_ext.err_runtime'));
           window.history.replaceState({}, '', '/auth');
           setLoading(false);
           return;
@@ -275,13 +275,13 @@ export function AuthClient() {
         console.error('OAuth error:', error.message);
         let errMsg = error.message;
         if (errMsg.includes('Invalid API key')) {
-          errMsg = 'Khóa API Supabase không hợp lệ. Vui lòng kiểm tra giá trị SUPABASE_ANON_KEY hoặc SUPABASE_SERVICE_ROLE_KEY trên Vercel.';
+          errMsg = t('auth_ext.err_invalid_key');
         }
         setAuthError(errMsg);
       }
     } catch (err: any) {
       console.error('OAuth exception:', err);
-      setAuthError(err.message || 'Lỗi khởi tạo đăng nhập Google');
+      setAuthError(err.message || t('auth_ext.err_google_init'));
     } finally {
       setLoading(false);
     }
@@ -293,7 +293,7 @@ export function AuthClient() {
       <header className="w-full max-w-md mx-auto flex items-center justify-between px-1 pt-1 pb-2 z-20 shrink-0">
         <div className="flex items-center gap-2 bg-white/95 backdrop-blur-sm border border-slate-200/90 px-3.5 py-1.5 rounded-full shadow-xs">
           <span className="w-2.5 h-2.5 rounded-full bg-primary-600 animate-pulse" />
-          <span className="text-xs font-bold text-slate-700 tracking-wider uppercase">Cổng Trực Tuyến</span>
+          <span className="text-xs font-bold text-slate-700 tracking-wider uppercase">{t('auth_ext.online_portal')}</span>
         </div>
         <LanguageSwitcher />
       </header>
@@ -306,7 +306,7 @@ export function AuthClient() {
             <div className="inline-flex items-center justify-center w-24 h-24 sm:w-28 sm:h-28 bg-gradient-to-br from-red-50 via-white to-amber-50 border-2 border-red-200/90 rounded-3xl mb-4 text-primary-700 shadow-md p-2.5 relative mx-auto">
               <img
                 src="/images/logo.png"
-                alt="Logo Mầm Non Sương Mai"
+                alt={t('common.school_name')}
                 className="w-full h-full object-contain"
                 onError={(e) => {
                   (e.currentTarget as HTMLElement).style.display = 'none';
@@ -330,7 +330,7 @@ export function AuthClient() {
             <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-sm flex items-start gap-3 shadow-sm">
               <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
               <div className="flex-1">
-                <p className="font-semibold text-red-800">Đăng nhập không thành công</p>
+                <p className="font-semibold text-red-800">{t('auth_ext.login_failed')}</p>
                 <p className="text-xs text-red-600 mt-0.5 leading-relaxed">{authError}</p>
               </div>
             </div>
@@ -361,7 +361,7 @@ export function AuthClient() {
               />
             </svg>
             <span className="text-base sm:text-lg font-bold text-slate-800">
-              {loading ? 'Đang xác thực...' : t('auth.google_login')}
+              {loading ? t('auth_ext.authenticating') : t('auth.google_login')}
             </span>
           </button>
 
@@ -376,7 +376,7 @@ export function AuthClient() {
 
       {/* 3. Footer: Anchored at bottom with self-heal cache refresh button */}
       <footer className="w-full max-w-md mx-auto text-center text-xs text-slate-400 py-3 z-10 shrink-0 flex flex-col items-center gap-2">
-        <div>© 2026 Mầm Non Sương Mai. Tất cả quyền được bảo lưu.</div>
+        <div>{t('auth_ext.copyright')}</div>
         <button
           type="button"
           onClick={async () => {
@@ -396,7 +396,7 @@ export function AuthClient() {
           }}
           className="text-xs text-primary-700 hover:text-primary-800 bg-red-50/90 hover:bg-red-100 border border-red-200/90 font-semibold px-3.5 py-1.5 rounded-full shadow-xs cursor-pointer transition-all"
         >
-          🔄 Tải lại giao diện mới nhất
+          🔄 {t('auth_ext.reload_latest')}
         </button>
       </footer>
     </div>

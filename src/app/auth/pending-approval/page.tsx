@@ -4,10 +4,12 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ShieldAlert, LogOut, RefreshCw } from 'lucide-react';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { supabase } from '@/lib/supabase/client';
 import { parseSignedCookieClient } from '@/lib/utils/cookieSigner';
 
 function PendingApprovalContent() {
+  const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const emailParam = parseSignedCookieClient(searchParams?.get('email') || '');
@@ -92,11 +94,11 @@ function PendingApprovalContent() {
         window.location.replace(targetUrl);
         return;
       } else {
-        alert('Nhà trường chưa duyệt, vui lòng đợi thêm');
+        alert(t('auth_ext.pending_not_yet'));
       }
     } catch (e) {
       console.error('[STATUS_CHECK_ERROR]:', e);
-      alert('Nhà trường chưa duyệt, vui lòng đợi thêm');
+      alert(t('auth_ext.pending_not_yet'));
     } finally {
       setLoadingCheck(false);
     }
@@ -147,15 +149,15 @@ function PendingApprovalContent() {
 
         {/* User Directive Exact Required Notification */}
         <h1 className="text-xl sm:text-2xl font-bold text-amber-900 tracking-tight mb-3">
-          Tài khoản đang chờ kích hoạt ⏳
+          {t('auth_ext.pending_title')} ⏳
         </h1>
         <p className="text-slate-600 text-xs sm:text-sm leading-relaxed mb-4 px-2">
-          Tài khoản của bạn đã được ghi nhận và đang chờ Nhà trường xác nhận quyền truy cập. Vui lòng liên hệ Ban Giám Hiệu để được kích hoạt.
+          {t('auth_ext.pending_desc')}
         </p>
 
         {email && (
           <div className="mb-6 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-600 inline-block">
-            Tài khoản: <span className="font-bold text-sky-700">{email}</span>
+            {t('auth_ext.pending_account')} <span className="font-bold text-sky-700">{email}</span>
           </div>
         )}
 
@@ -166,7 +168,7 @@ function PendingApprovalContent() {
             disabled={loadingCheck}
             className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-4 rounded-pill transition-all shadow-md active:scale-[0.98] text-sm cursor-pointer"
           >
-            <span>{loadingCheck ? 'Đang kiểm tra...' : '🚀 Tôi đã được duyệt - Vào ứng dụng'}</span>
+            <span>{loadingCheck ? t('auth_ext.pending_checking') : `🚀 ${t('auth_ext.pending_check_btn')}`}</span>
           </button>
 
           <button
@@ -174,7 +176,7 @@ function PendingApprovalContent() {
             className="w-full flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-700 text-white font-bold py-3.5 px-4 rounded-pill transition-all shadow-sm active:scale-[0.98] text-sm cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" />
-            <span>Đăng nhập lại bằng Google</span>
+            <span>{t('auth_ext.relogin_google')}</span>
           </button>
 
           <button
@@ -182,13 +184,13 @@ function PendingApprovalContent() {
             className="w-full flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-3 px-4 rounded-pill transition-all active:scale-[0.98] border border-slate-200 text-sm cursor-pointer"
           >
             <LogOut className="w-4 h-4 text-slate-500" />
-            <span>Đăng xuất</span>
+            <span>{t('auth_ext.logout')}</span>
           </button>
         </div>
       </div>
 
       <footer className="mt-8 text-center text-xs text-slate-400">
-        © 2026 Mầm Non Sương Mai. Tất cả quyền được bảo lưu.
+        {t('auth_ext.copyright')}
       </footer>
     </div>
   );
@@ -196,7 +198,7 @@ function PendingApprovalContent() {
 
 export default function PendingApprovalPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-400">Đang tải...</div>}>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-slate-400">...</div>}>
       <PendingApprovalContent />
     </Suspense>
   );

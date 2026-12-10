@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Smartphone, Share, X, Download, Info } from 'lucide-react';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -10,6 +11,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function PwaInstallPrompt() {
+  const { t } = useLanguage();
   const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(false);
@@ -51,7 +53,7 @@ export function PwaInstallPrompt() {
       setIsInAppBrowser(true);
       if (isZalo) setInAppBrowserName('Zalo');
       else if (isFb) setInAppBrowserName('Facebook');
-      else setInAppBrowserName('Ứng dụng');
+      else setInAppBrowserName('APP');
     }
 
     // 4. iOS detection
@@ -104,7 +106,7 @@ export function PwaInstallPrompt() {
           <button
             onClick={handleDismiss}
             className="absolute top-3 right-3 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-            title="Đóng"
+            title={t('pwa_shell.install_close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -114,14 +116,14 @@ export function PwaInstallPrompt() {
             <div className="w-12 h-12 rounded-full p-0.5 bg-gradient-to-tr from-primary-700 via-secondary-500 to-primary-600 shadow-md flex-shrink-0">
               <img
                 src="/images/logo.png"
-                alt="Mầm Non Sương Mai"
+                alt={t('common.school_name')}
                 className="w-full h-full object-cover rounded-full bg-white"
               />
             </div>
 
             <div className="flex-1 min-w-0">
               <h4 className="text-sm font-extrabold text-slate-900 tracking-tight">
-                Cài đặt App
+                {t('pwa_shell.install_title')}
               </h4>
 
               {/* Conditional Instructions based on environment */}
@@ -129,17 +131,19 @@ export function PwaInstallPrompt() {
                 <div className="mt-1.5 text-xs text-secondary-900 bg-secondary-50 p-2.5 rounded-xl border border-secondary-200 leading-relaxed">
                   <p className="font-bold flex items-center gap-1 text-[11px] mb-1 text-secondary-800">
                     <Info className="w-3.5 h-3.5 text-secondary-600 flex-shrink-0" />
-                    Đang mở trong {inAppBrowserName}
+                    {t('pwa_shell.install_in_app', {
+                      browser: inAppBrowserName === 'APP' ? t('pwa_shell.in_app_default') : inAppBrowserName,
+                    })}
                   </p>
-                  👉 Bấm dấu <span className="font-extrabold text-primary-700">[⋮]</span> (hoặc <span className="font-extrabold text-primary-700">[...]</span>) góc trên bên phải ➔ Chọn <span className="font-extrabold text-primary-700">&quot;Mở bằng trình duyệt&quot;</span> để cài App ra màn hình chính.
+                  👉 {t('pwa_shell.install_in_app_hint_1')} <span className="font-extrabold text-primary-700">[⋮]</span> ({t('pwa_shell.install_in_app_hint_or')} <span className="font-extrabold text-primary-700">[...]</span>) {t('pwa_shell.install_in_app_hint_2')} <span className="font-extrabold text-primary-700">&quot;{t('pwa_shell.install_in_app_open_browser')}&quot;</span> {t('pwa_shell.install_in_app_hint_3')}
                 </div>
               ) : isIos ? (
                 <p className="mt-1 text-xs text-slate-700 leading-relaxed font-medium">
-                  👉 Bấm nút <span className="font-bold text-primary-700">Chia sẻ [↑]</span> ở đáy màn hình ➔ Chọn <span className="font-bold text-primary-700">&quot;Thêm vào MH chính&quot;</span>.
+                  👉 {t('pwa_shell.install_ios_hint_1')} <span className="font-bold text-primary-700">{t('pwa_shell.install_ios_share')}</span> {t('pwa_shell.install_ios_hint_2')} <span className="font-bold text-primary-700">&quot;{t('pwa_shell.install_ios_add_home')}&quot;</span>.
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                  Cài đặt ứng dụng ra màn hình chính để mở nhanh hàng ngày không cần tìm liên kết.
+                  {t('pwa_shell.install_android_desc')}
                 </p>
               )}
             </div>
@@ -152,7 +156,7 @@ export function PwaInstallPrompt() {
                 onClick={handleDismiss}
                 className="px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors"
               >
-                Để sau
+                {t('pwa_shell.install_later')}
               </button>
               
               <button
@@ -162,12 +166,12 @@ export function PwaInstallPrompt() {
                 {isIos ? (
                   <>
                     <Share className="w-3.5 h-3.5" />
-                    Hướng dẫn Cài đặt
+                    {t('pwa_shell.install_guide_btn')}
                   </>
                 ) : (
                   <>
                     <Download className="w-3.5 h-3.5" />
-                    📲 Cài đặt App ra màn hình chính
+                    {t('pwa_shell.install_btn')}
                   </>
                 )}
               </button>
@@ -191,15 +195,15 @@ export function PwaInstallPrompt() {
               <div className="w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-primary-700 to-secondary-500 mx-auto mb-3 shadow-md">
                 <img
                   src="/images/logo.png"
-                  alt="Mầm Non Sương Mai"
+                  alt={t('common.school_name')}
                   className="w-full h-full object-cover rounded-full bg-white"
                 />
               </div>
               <h3 className="text-base font-extrabold text-slate-900">
-                Thêm App ra Màn hình chính
+                {t('pwa_shell.install_modal_title')}
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Thực hiện 2 bước đơn giản trên thiết bị iPhone/iPad
+                {t('pwa_shell.install_modal_subtitle')}
               </p>
             </div>
 
@@ -210,7 +214,7 @@ export function PwaInstallPrompt() {
                   1
                 </span>
                 <div className="text-xs text-slate-700">
-                  Nhấn vào nút <span className="font-bold text-slate-900 inline-flex items-center gap-1 bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm"><Share className="w-3 h-3 text-primary-700" /> Chia sẻ</span> ở thanh công cụ dưới cùng.
+                  {t('pwa_shell.install_step1_pre')} <span className="font-bold text-slate-900 inline-flex items-center gap-1 bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm"><Share className="w-3 h-3 text-primary-700" /> {t('pwa_shell.install_step1_btn')}</span> {t('pwa_shell.install_step1_post')}
                 </div>
               </div>
 
@@ -220,7 +224,7 @@ export function PwaInstallPrompt() {
                   2
                 </span>
                 <div className="text-xs text-slate-700">
-                  Cuộn danh sách xuống và chọn <span className="font-bold text-slate-900 inline-flex items-center gap-1 bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm"><Smartphone className="w-3 h-3 text-primary-700" /> Thêm vào MH chính</span>.
+                  {t('pwa_shell.install_step2_pre')} <span className="font-bold text-slate-900 inline-flex items-center gap-1 bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm"><Smartphone className="w-3 h-3 text-primary-700" /> {t('pwa_shell.install_step2_btn')}</span>.
                 </div>
               </div>
             </div>
@@ -230,7 +234,7 @@ export function PwaInstallPrompt() {
                 onClick={() => setShowIosModal(false)}
                 className="w-full py-2.5 text-xs font-bold text-white bg-primary-700 hover:bg-primary-800 active:bg-primary-900 rounded-xl shadow-md transition-all cursor-pointer"
               >
-                Đã hiểu
+                {t('pwa_shell.install_got_it')}
               </button>
             </div>
           </div>

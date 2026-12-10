@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { MobilePortalRole, useActiveRole } from './ActiveRoleContext';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 /**
  * Calm UI Pill Segmented Toggle for dual-role users (TEACHER + PARENT).
@@ -14,6 +15,7 @@ export function RoleSwitcher({
 }: {
   currentPortal?: MobilePortalRole;
 }) {
+  const { t } = useLanguage();
   const { roles, isDualRole, activeRole, switchRole, isSwitching } = useActiveRole();
 
   // Show multi-role switcher whenever user holds both TEACHER and PARENT
@@ -28,14 +30,14 @@ export function RoleSwitcher({
     currentPortal || (activeRole === 'PARENT' ? 'PARENT' : 'TEACHER');
 
   const tabs: Array<{ role: MobilePortalRole; label: string }> = [
-    { role: 'TEACHER', label: 'Giáo viên' },
-    { role: 'PARENT', label: 'Phụ huynh' },
+    { role: 'TEACHER', label: t('pwa_shell.role_teacher') },
+    { role: 'PARENT', label: t('pwa_shell.role_parent') },
   ];
 
   return (
     <div
       role="tablist"
-      aria-label="Chuyển vai trò"
+      aria-label={t('pwa_shell.switch_role_aria')}
       data-testid="role-switcher"
       className="inline-flex items-center gap-0.5 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 p-0.5 shrink-0"
     >

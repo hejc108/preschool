@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { MobilePortalRole, useActiveRole } from '@/components/auth/ActiveRoleContext';
 import { useRoleRealtimeSync } from '@/lib/hooks/useRoleRealtimeSync';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 import {
   playNotificationSound,
   setupAutoplayUnlock,
@@ -90,7 +91,10 @@ const fetcher = async (url: string) => {
   return res.json();
 };
 
-const formatTimeAgo = (dateStr?: string) => {
+const formatTimeAgo = (
+  dateStr: string | undefined,
+  t: (k: string, p?: Record<string, string | number>) => string
+) => {
   if (!dateStr) return '';
   try {
     const d = new Date(dateStr);
@@ -100,11 +104,11 @@ const formatTimeAgo = (dateStr?: string) => {
     const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
-    if (diffMins < 1) return 'Vừa xong';
-    if (diffMins < 60) return `${diffMins} phút trước`;
-    if (diffHours < 24) return `${diffHours} giờ trước`;
-    if (diffDays === 1) return 'Hôm qua';
-    if (diffDays < 7) return `${diffDays} ngày trước`;
+    if (diffMins < 1) return t('pwa_notifications.just_now');
+    if (diffMins < 60) return t('pwa_notifications.mins_ago', { n: diffMins });
+    if (diffHours < 24) return t('pwa_notifications.hours_ago', { n: diffHours });
+    if (diffDays === 1) return t('pwa_notifications.yesterday');
+    if (diffDays < 7) return t('pwa_notifications.days_ago', { n: diffDays });
     return `${d.getDate()}/${d.getMonth() + 1}`;
   } catch {
     return '';
@@ -112,6 +116,7 @@ const formatTimeAgo = (dateStr?: string) => {
 };
 
 export function NotificationBell({ portalRole, className = '' }: NotificationBellProps) {
+  const { t } = useLanguage();
   const router = useRouter();
   const { activeRole, serverSyncedRole, profileId, email, waitForRoleSync, pushStatus, enableNotifications } = useActiveRole();
   const isAdmin = activeRole === 'SUPER_ADMIN' || activeRole === 'SCHOOL_ADMIN';
@@ -137,7 +142,7 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
   const handleTestPush = async (delaySeconds = 3) => {
     try {
       setIsTestingPush(true);
-      setTestPushMessage(`Đang chuẩn bị chuông...`);
+      setTestPushMessage(t('pwa_notifications.test_preparing'));
       unlockAudioContext();
 
       // 1. Kích hoạt và cấp quyền Web Push nếu chưa có
@@ -194,7 +199,7 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
       const isAndroid = /Android/i.test(ua);
       const platform = isIos ? 'ios' : isAndroid ? 'android' : 'desktop';
 
-      setTestPushMessage(`Chuông sẽ reo sau ${delaySeconds}s. Hãy khóa màn hình ngay!`);
+      setTestPushMessage(t('pwa_notifications.test_countdown', { s: delaySeconds }));
 
       const res = await fetch('/api/notifications', {
         method: 'POST',
@@ -209,12 +214,12 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
 
       const resJson = await res.json().catch(() => ({}));
       if (resJson?.success) {
-        setTestPushMessage(`Đã gửi! Khóa màn hình để nghe chuông (${delaySeconds}s)...`);
+        setTestPushMessage(t('pwa_notifications.test_sent', { s: delaySeconds }));
       } else {
-        setTestPushMessage(resJson?.error || 'Chưa gửi được chuông, thử lại');
+        setTestPushMessage(resJson?.error || t('pwa_notifications.test_failed'));
       }
     } catch (_) {
-      setTestPushMessage('Lỗi kết nối kiểm tra chuông');
+      setTestPushMessage(t('pwa_notifications.test_net_error'));
     } finally {
       setTimeout(() => {
         setIsTestingPush(false);
@@ -455,12 +460,16 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
           unlockAudioContext();
           setIsOpen((prev) => !prev);
         }}
-        aria-label={`Thông báo ${unreadCount > 0 ? `(${unreadCount} chưa đọc)` : ''}`}
+        aria-label={
+          unreadCount > 0
+            ? t('pwa_notifications.bell_aria_unread', { count: unreadCount })
+            : t('pwa_notifications.bell_aria')
+        }
         aria-expanded={isOpen}
         className={`relative p-1.5 rounded-full transition-colors cursor-pointer select-none ${
           isOpen ? 'bg-white/30 text-white' : 'bg-white/15 hover:bg-white/25 text-white'
         }`}
-        title="Thông báo từ Nhà trường"
+        title={t('pwa_notifications.bell_title')}
       >
         <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
 
@@ -489,22 +498,24 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
           className="fixed top-12 right-2 sm:right-4 w-[calc(100vw-16px)] max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col max-h-[82vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150 font-sans"
         >
           {/* HEADER KHUNG */}
-          <div className="px-4 py-3 bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
+          <div className="px-4 py-3 bg-gradient-to-r from-slate-50 to-slate-100 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="w-7 h-7 rounded-full bg-red-100 text-[#D32F2F] flex items-center justify-center shrink-0">
                 <Bell className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                  Thông báo Nhà trường
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-slate-900 leading-tight truncate">
+                  {t('pwa_notifications.drawer_title')}
                 </h3>
-                <p className="text-[10px] text-slate-500">
-                  {unreadCount > 0 ? `${unreadCount} tin chưa đọc` : 'Tất cả tin đã đọc'}
+                <p className="text-[10px] text-slate-500 truncate">
+                  {unreadCount > 0
+                    ? t('pwa_notifications.unread_count', { count: unreadCount })
+                    : t('pwa_notifications.all_read')}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               {/* Nút Bật/Tắt & Thử tiếng chuông thông báo (Ping) */}
               <button
                 type="button"
@@ -523,10 +534,10 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
                 }`}
                 title={
                   isSoundActive
-                    ? 'Đang bật âm thanh thông báo (Bấm để thử tiếng Ping / Tắt âm)'
-                    : 'Đang tắt âm thanh thông báo (Bấm để bật)'
+                    ? t('pwa_notifications.sound_on_title')
+                    : t('pwa_notifications.sound_off_title')
                 }
-                aria-label="Cài đặt âm thanh thông báo"
+                aria-label={t('pwa_notifications.sound_aria')}
               >
                 {isSoundActive ? (
                   <Volume2 className="w-4 h-4 text-emerald-600" />
@@ -540,18 +551,18 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
                   type="button"
                   onClick={handleMarkAllRead}
                   disabled={isMarkingAll}
-                  className="px-2 py-1 text-[10px] font-bold text-sky-700 hover:text-sky-900 hover:bg-sky-50 rounded-lg transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  title="Đánh dấu tất cả là đã đọc"
+                  className="px-2 py-1 text-[10px] font-bold text-sky-700 hover:text-sky-900 hover:bg-sky-50 rounded-lg transition flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  title={t('pwa_notifications.mark_all_read_title')}
                 >
                   <CheckCheck className="w-3 h-3" />
-                  <span>Đọc tất cả</span>
+                  <span>{t('pwa_notifications.mark_all_read')}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition cursor-pointer"
-                aria-label="Đóng bảng thông báo"
+                aria-label={t('pwa_notifications.close_drawer_aria')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -564,7 +575,7 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
               <div className="flex items-center gap-1.5 min-w-0">
                 <Bell className="w-3.5 h-3.5 text-amber-700 shrink-0 animate-bounce" />
                 <p className="text-[11px] font-medium text-amber-900 leading-tight truncate">
-                  Bật chuông để nhận tin khi khóa màn hình
+                  {t('pwa_notifications.enable_lockscreen_prompt')}
                 </p>
               </div>
               <button
@@ -574,9 +585,9 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
                   await enableNotifications();
                   playNotificationSound();
                 }}
-                className="px-2.5 py-1 bg-[#D32F2F] hover:bg-red-700 text-white text-[10px] font-bold rounded-md shrink-0 shadow-2xs transition cursor-pointer"
+                className="px-2.5 py-1 bg-[#D32F2F] hover:bg-red-700 text-white text-[10px] font-bold rounded-md shrink-0 whitespace-nowrap shadow-2xs transition cursor-pointer"
               >
-                Bật ngay
+                {t('pwa_notifications.enable_now')}
               </button>
             </div>
           )}
@@ -588,9 +599,9 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
                 <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
                   <Bell className="w-5 h-5" />
                 </div>
-                <p className="text-xs font-semibold text-slate-600">Chưa có thông báo nào</p>
+                <p className="text-xs font-semibold text-slate-600">{t('pwa_notifications.empty_title')}</p>
                 <p className="text-[11px] text-slate-400">
-                  Thông báo mới từ Ban Giám hiệu và giáo viên sẽ hiển thị tại đây.
+                  {t('pwa_notifications.empty_desc')}
                 </p>
               </div>
             ) : (
@@ -625,11 +636,11 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {isUrgent && (
                             <span className="px-1.5 py-0.2 bg-red-600 text-white text-[9px] font-extrabold rounded tracking-wide shadow-2xs">
-                              KHẨN
+                              {t('pwa_notifications.urgent_badge')}
                             </span>
                           )}
                           <span className="px-1.5 py-0.2 bg-slate-200 text-slate-700 text-[9px] font-bold rounded">
-                            {ann.category || 'Thông báo'}
+                            {ann.category || t('pwa_notifications.category_default')}
                           </span>
                           {hasAudio && (
                             <span className="px-1 py-0.2 bg-blue-100 text-blue-700 text-[9px] font-semibold rounded flex items-center gap-0.5">
@@ -638,8 +649,8 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-400 font-medium shrink-0">
-                          {formatTimeAgo(ann.created_at)}
+                        <span className="text-[10px] text-slate-400 font-medium shrink-0 whitespace-nowrap">
+                          {formatTimeAgo(ann.created_at, t)}
                         </span>
                       </div>
 
@@ -671,11 +682,11 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
                 onClick={() => handleTestPush(3)}
                 disabled={isTestingPush}
                 className="w-full py-2 px-3 bg-red-50 hover:bg-red-100 active:scale-[0.99] text-[#D32F2F] border border-red-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
-                title="Bấm nút này rồi khóa màn hình điện thoại trong 3 giây để kiểm tra chuông ting (Chỉ Quản trị viên)"
+                title={t('pwa_notifications.test_btn_title')}
               >
                 <BellRing className="w-3.5 h-3.5 text-red-600 shrink-0" />
                 <span className="truncate">
-                  {testPushMessage || (isTestingPush ? 'Đang gửi tín hiệu...' : 'Kiểm tra chuông khóa màn hình (sau 3s)')}
+                  {testPushMessage || (isTestingPush ? t('pwa_notifications.test_sending') : t('pwa_notifications.test_btn_label'))}
                 </span>
               </button>
             )}
@@ -685,7 +696,7 @@ export function NotificationBell({ portalRole, className = '' }: NotificationBel
               onClick={() => setIsOpen(false)}
               className="w-full py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
             >
-              <span>Xem toàn bộ thông báo ({announcements.length})</span>
+              <span>{t('pwa_notifications.view_all_notices', { count: announcements.length })}</span>
               <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
             </Link>
           </div>

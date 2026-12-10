@@ -24,37 +24,25 @@ import {
 } from '@/lib/types/schema';
 import {
   checkDishAllergen,
+  formatMenuCycleDisplay,
+  getLocalizedDayLabel,
   getSchoolWeeksOfMonth,
   resolveMenuCycleContext,
 } from '@/lib/utils/menuHelper';
+import { translateAllergy } from '@/lib/utils/studentClassification';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 export interface MonthlyMenuViewProps {
   role: 'PARENT' | 'TEACHER';
   backHref: string;
 }
 
-const DAY_LABELS_FULL: Record<DayOfWeek, string> = {
-  MONDAY: 'Thứ Hai',
-  TUESDAY: 'Thứ Ba',
-  WEDNESDAY: 'Thứ Tư',
-  THURSDAY: 'Thứ Năm',
-  FRIDAY: 'Thứ Sáu',
-};
-
-const DAY_LABELS_SHORT: Record<DayOfWeek, string> = {
-  MONDAY: 'Thứ 2',
-  TUESDAY: 'Thứ 3',
-  WEDNESDAY: 'Thứ 4',
-  THURSDAY: 'Thứ 5',
-  FRIDAY: 'Thứ 6',
-};
-
-const MEAL_CATEGORIES: { key: MealCategory; label: string; icon: string }[] = [
-  { key: 'BREAKFAST', label: 'Bữa sáng • Món chính (07:30)', icon: '🥣' },
-  { key: 'LUNCH_MAIN', label: 'Bữa trưa • Món chính (11:00)', icon: '🍲' },
-  { key: 'LUNCH_SOUP', label: 'Bữa trưa • Món canh (11:00)', icon: '🥣' },
-  { key: 'DESSERT', label: 'Bữa trưa • Tráng miệng (11:30)', icon: '🍎' },
-  { key: 'AFTERNOON_SNACK', label: 'Bữa xế • Món phụ (14:15)', icon: '🥛' },
+const MEAL_CATEGORIES: { key: MealCategory; labelKey: string; icon: string }[] = [
+  { key: 'BREAKFAST', labelKey: 'pwa_menu.cat_breakfast', icon: '🥣' },
+  { key: 'LUNCH_MAIN', labelKey: 'pwa_menu.cat_lunch_main', icon: '🍲' },
+  { key: 'LUNCH_SOUP', labelKey: 'pwa_menu.cat_lunch_soup', icon: '🥣' },
+  { key: 'DESSERT', labelKey: 'pwa_menu.cat_dessert', icon: '🍎' },
+  { key: 'AFTERNOON_SNACK', labelKey: 'pwa_menu.cat_snack', icon: '🥛' },
 ];
 
 const jsonFetcher = async (url: string) => {
@@ -71,6 +59,7 @@ const jsonFetcher = async (url: string) => {
  * Displays actual Mon-Fri school weeks for the viewed month with exact date ranges.
  */
 export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
+  const { language, t } = useLanguage();
   const initialResolution = useMemo(() => resolveMenuCycleContext(), []);
 
   const {
@@ -251,6 +240,11 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
   const isViewingTodayMonth =
     displayYear === cycleResolution.year && displayMonth === cycleResolution.month;
 
+  const cycleDisplay = useMemo(
+    () => formatMenuCycleDisplay(cycleResolution, language),
+    [cycleResolution, language]
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col max-w-md mx-auto border-x border-slate-200 shadow-2xl font-sans pb-10">
       {/* Top Header */}
@@ -264,15 +258,15 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
           </Link>
           <div className="min-w-0">
             <h1 className="font-bold text-white text-base leading-tight truncate">
-              Thực Đơn Tháng {displayMonth}/{displayYear}
+              {t('pwa_menu.monthly_title', { month: displayMonth, year: displayYear })}
             </h1>
             <p className="text-xs text-sky-100 font-medium truncate">
-              {cycleResolution.display_label} • Mầm Non Sương Mai
+              {cycleDisplay.displayLabel} • {t('common.school_name')}
             </p>
           </div>
         </div>
 
-        <LanguageSwitcher />
+        <LanguageSwitcher compact />
       </header>
 
       {/* Month Navigator & Today Info */}
@@ -281,35 +275,35 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
           <button
             type="button"
             onClick={() => handleShiftMonth(-1)}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
-            aria-label="Tháng trước"
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
+            aria-label={t('pwa_menu.prev_month')}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-            <Calendar className="w-4 h-4 text-sky-600" />
-            <span>
-              Tháng {displayMonth}/{displayYear}
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-800 min-w-0">
+            <Calendar className="w-4 h-4 text-sky-600 shrink-0" />
+            <span className="truncate">
+              {t('pwa_menu.month_label', { month: displayMonth, year: displayYear })}
             </span>
             {!isViewingTodayMonth && (
               <button
                 type="button"
                 onClick={handleJumpToToday}
-                className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold hover:bg-sky-200 cursor-pointer"
+                className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold hover:bg-sky-200 cursor-pointer whitespace-nowrap shrink-0"
               >
-                Về hôm nay
+                {t('pwa_menu.back_to_today')}
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => void mutateMenu()}
               disabled={isValidating}
               className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
-              aria-label="Làm mới thực đơn"
+              aria-label={t('pwa_menu.refresh_menu')}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isValidating ? 'animate-spin' : ''}`} />
             </button>
@@ -317,7 +311,7 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
               type="button"
               onClick={() => handleShiftMonth(1)}
               className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
-              aria-label="Tháng sau"
+              aria-label={t('pwa_menu.next_month')}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -329,11 +323,11 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
           <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
             <span className="font-semibold text-amber-900 flex items-center gap-1.5">
               <Moon className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span>{cycleResolution.weekend_notice || 'Trường nghỉ cuối tuần'}</span>
+              <span>{cycleDisplay.weekendNotice || t('pwa_menu.weekend_closed')}</span>
             </span>
-            {cycleResolution.preview_label && (
+            {cycleDisplay.previewLabel && (
               <span className="px-2 py-0.5 rounded-full bg-white border border-amber-300 text-amber-900 font-bold text-[10px]">
-                {cycleResolution.preview_label}
+                {cycleDisplay.previewLabel}
               </span>
             )}
           </div>
@@ -341,11 +335,11 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
 
         {/* School Weeks of Month Tabs */}
         <div className="space-y-1.5">
-          <div className="text-[10px] uppercase font-bold text-slate-400 px-1 flex items-center justify-between">
-            <span>Tuần học trong tháng (Thứ 2 – Thứ 6)</span>
+          <div className="text-[10px] uppercase font-bold text-slate-400 px-1 flex items-center justify-between gap-2">
+            <span className="truncate">{t('pwa_menu.school_weeks_label')}</span>
             {selectedWeekObj?.is_current && (
-              <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-pill border border-emerald-200 font-bold text-[10px]">
-                ★ Tuần Hiện Tại
+              <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-pill border border-emerald-200 font-bold text-[10px] whitespace-nowrap shrink-0">
+                {t('pwa_menu.current_week_badge')}
               </span>
             )}
           </div>
@@ -366,7 +360,7 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-transparent'
                   }`}
                 >
-                  <div className="text-xs font-bold leading-tight">Tuần {week.week_of_month}</div>
+                  <div className="text-xs font-bold leading-tight">{t('pwa_menu.week_n', { n: week.week_of_month })}</div>
                   <div
                     className={`text-[10px] mt-0.5 font-medium ${
                       isSelected ? 'text-rose-100' : 'text-slate-500'
@@ -392,14 +386,14 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
                 key={d.date}
                 type="button"
                 onClick={() => setSelectedDayOfWeek(d.day_of_week)}
-                className={`flex-1 min-w-[64px] py-1.5 px-2 text-center rounded-lg transition-all cursor-pointer shrink-0 ${
+                className={`flex-1 min-w-[60px] py-1.5 px-2 text-center rounded-lg transition-all cursor-pointer shrink-0 ${
                   isSelected
                     ? 'bg-white text-sky-700 shadow-sm font-bold border border-slate-200'
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                <div className="leading-tight">
-                  {DAY_LABELS_SHORT[d.day_of_week]}
+                <div className="leading-tight whitespace-nowrap">
+                  {getLocalizedDayLabel(d.day_of_week, language, 'short')}
                   {isTodayTarget ? ' •' : ''}
                 </div>
                 <div className="text-[10px] font-medium text-slate-400 mt-0.5">{d.date_short}</div>
@@ -417,21 +411,33 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
               <h2 className="text-sm font-bold text-sky-900 flex items-center gap-1.5">
                 <Utensils className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>
-                  {DAY_LABELS_FULL[activeDayInfo.day_of_week]}, ngày {activeDayInfo.date_short}/
-                  {displayYear}
+                  {t('pwa_menu.day_header', {
+                    weekday: getLocalizedDayLabel(activeDayInfo.day_of_week, language, 'full'),
+                    date: activeDayInfo.date_short,
+                    year: displayYear,
+                  })}
                 </span>
               </h2>
               <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
-                Tuần {selectedWeekObj.week_of_month} (Tháng {displayMonth}) •{' '}
                 {selectedWeekObj.week_of_month === 5 ||
                 selectedWeekObj.assigned_menu_week !== selectedWeekObj.week_of_month
-                  ? `Áp dụng theo Thực đơn Tuần ${selectedWeekObj.assigned_menu_week}`
-                  : `Bộ thực đơn Tuần ${selectedWeekObj.assigned_menu_week}`}
+                  ? t('pwa_menu.week_sub_applied', {
+                      w: selectedWeekObj.week_of_month,
+                      m: displayMonth,
+                      menuWeek: selectedWeekObj.assigned_menu_week,
+                    })
+                  : t('pwa_menu.week_sub_set', {
+                      w: selectedWeekObj.week_of_month,
+                      m: displayMonth,
+                      menuWeek: selectedWeekObj.assigned_menu_week,
+                    })}
               </p>
             </div>
             {role === 'PARENT' && (
               <span className="text-[11px] text-slate-400 font-mono">
-                Dị ứng bé: {studentAllergies}
+                {t('pwa_menu.child_allergies', {
+                  allergies: translateAllergy(studentAllergies, language),
+                })}
               </span>
             )}
           </div>
@@ -440,10 +446,10 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
         <div className="space-y-3">
           {MEAL_CATEGORIES.map((cat) => {
             const meal = filteredMeals.find((m) => m.meal_type === cat.key);
-            const dishName = meal ? meal.dish_name : 'Nhà trường đang cập nhật thực đơn';
+            const dishName = meal ? meal.dish_name : t('pwa_menu.updating_short');
             const allergenCheck =
               role === 'PARENT' && meal
-                ? checkDishAllergen(dishName, meal.allergens, studentAllergies)
+                ? checkDishAllergen(dishName, meal.allergens, studentAllergies, language)
                 : { hasAllergen: false };
 
             return (
@@ -456,13 +462,13 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
                     <span>{cat.icon}</span>
-                    <span>{cat.label}</span>
+                    <span>{t(cat.labelKey)}</span>
                   </span>
 
                   {allergenCheck.hasAllergen && (
-                    <span className="px-2.5 py-0.5 bg-rose-100 text-rose-800 border border-rose-300 rounded-full text-xs font-bold flex items-center gap-1 shrink-0">
+                    <span className="px-2.5 py-0.5 bg-rose-100 text-rose-800 border border-rose-300 rounded-full text-xs font-bold flex items-center gap-1 shrink-0 whitespace-nowrap">
                       <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                      <span>{allergenCheck.warningLabel || 'Cảnh báo dị ứng'}</span>
+                      <span>{allergenCheck.warningLabel || t('pwa_menu.allergy_warning')}</span>
                     </span>
                   )}
                 </div>
@@ -493,8 +499,7 @@ export function MonthlyMenuView({ role, backHref }: MonthlyMenuViewProps) {
 
                 {allergenCheck.hasAllergen && (
                   <p className="text-xs text-rose-700 italic border-t border-rose-100 pt-1.5 leading-relaxed">
-                    * Lưu ý: Món ăn này chứa thành phần dị ứng trùng với hồ sơ của bé. Nhân sự bếp
-                    sẽ tự động chuyển đổi món thay thế an toàn.
+                    {t('pwa_menu.allergy_kitchen_note')}
                   </p>
                 )}
               </div>

@@ -395,38 +395,143 @@ export function getDayOfWeekEnum(date: Date = new Date()): DayOfWeek {
 }
 
 
+const DAY_ENUM_LABELS: Record<'vi' | 'en', { full: Record<DayOfWeek, string>; short: Record<DayOfWeek, string> }> = {
+  vi: {
+    full: {
+      MONDAY: 'Thứ Hai',
+      TUESDAY: 'Thứ Ba',
+      WEDNESDAY: 'Thứ Tư',
+      THURSDAY: 'Thứ Năm',
+      FRIDAY: 'Thứ Sáu',
+    },
+    short: {
+      MONDAY: 'Thứ 2',
+      TUESDAY: 'Thứ 3',
+      WEDNESDAY: 'Thứ 4',
+      THURSDAY: 'Thứ 5',
+      FRIDAY: 'Thứ 6',
+    },
+  },
+  en: {
+    full: {
+      MONDAY: 'Monday',
+      TUESDAY: 'Tuesday',
+      WEDNESDAY: 'Wednesday',
+      THURSDAY: 'Thursday',
+      FRIDAY: 'Friday',
+    },
+    short: {
+      MONDAY: 'Mon',
+      TUESDAY: 'Tue',
+      WEDNESDAY: 'Wed',
+      THURSDAY: 'Thu',
+      FRIDAY: 'Fri',
+    },
+  },
+};
+
+const EN_MONTH_SHORT = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function getLocalizedDayLabel(
+  day: DayOfWeek,
+  language: 'vi' | 'en' = 'vi',
+  style: 'full' | 'short' = 'full'
+): string {
+  return DAY_ENUM_LABELS[language]?.[style]?.[day] || DAY_ENUM_LABELS.vi[style][day] || day;
+}
+
+export function formatMenuCycleDisplay(
+  resolution: MenuCycleResolution,
+  language: 'vi' | 'en' = 'vi'
+): {
+  weekdayLabel: string;
+  shortDisplayLabel: string;
+  displayLabel: string;
+  fullDateLabel: string;
+  todayCardTitle: string;
+  weekendNotice: string | null;
+  previewLabel: string | null;
+} {
+  if (language !== 'en') {
+    return {
+      weekdayLabel: resolution.weekday_vi,
+      shortDisplayLabel: resolution.short_display_label,
+      displayLabel: resolution.display_label,
+      fullDateLabel: resolution.full_date_label,
+      todayCardTitle: resolution.today_card_title,
+      weekendNotice: resolution.weekend_notice,
+      previewLabel: resolution.preview_label,
+    };
+  }
+
+  const weekdayLabel = getLocalizedDayLabel(resolution.day_of_week, 'en', 'full');
+  const monthShort = EN_MONTH_SHORT[resolution.month] || `M${resolution.month}`;
+  const effectiveShort = `${pad2(resolution.day)}/${pad2(resolution.month)}`;
+  const shortDisplayLabel = `Week ${resolution.week_of_month} (${monthShort})`;
+  const displayLabel = `Week ${resolution.week_of_month} (${monthShort} ${resolution.year})`;
+  const fullDateLabel = `${weekdayLabel}, ${resolution.effective_date_formatted} • ${shortDisplayLabel}`;
+  const todayCardTitle =
+    resolution.week_of_month === 5
+      ? `Today's Menu • Week 5 (Menu Wk ${resolution.menu_week_number})`
+      : `Today's Menu`;
+
+  return {
+    weekdayLabel,
+    shortDisplayLabel,
+    displayLabel,
+    fullDateLabel,
+    todayCardTitle,
+    weekendNotice: resolution.is_weekend ? 'School Closed (Weekend)' : null,
+    previewLabel: resolution.is_weekend
+      ? `Preview: ${weekdayLabel}, ${effectiveShort}`
+      : null,
+  };
+}
+
 /**
  * Helper to check if a dish contains an allergen matching student allergies string
  */
-export function checkDishAllergen(dishName: string, dishAllergens: string[] | undefined, studentAllergies: string | undefined): { hasAllergen: boolean; warningLabel?: string } {
+export function checkDishAllergen(
+  dishName: string,
+  dishAllergens: string[] | undefined,
+  studentAllergies: string | undefined,
+  language: 'vi' | 'en' = 'vi'
+): { hasAllergen: boolean; warningLabel?: string } {
   if (!studentAllergies || studentAllergies.toLowerCase().includes('không') || studentAllergies.trim() === '') {
     return { hasAllergen: false };
   }
 
+  const isEn = language === 'en';
   const normalizedStudent = studentAllergies.toLowerCase();
-  
+
   // Check dish allergens list
   if (dishAllergens && dishAllergens.length > 0) {
     for (const alg of dishAllergens) {
       if (normalizedStudent.includes(alg.toLowerCase()) || alg.toLowerCase().includes(normalizedStudent)) {
-        return { hasAllergen: true, warningLabel: `Có ${alg}` };
+        return {
+          hasAllergen: true,
+          warningLabel: isEn ? `Contains ${alg}` : `Có ${alg}`,
+        };
       }
     }
   }
 
   // Check keywords in dish name
   const allergenKeywords = [
-    { key: 'tôm', label: 'Hải sản / Tôm' },
-    { key: 'hải sản', label: 'Hải sản' },
-    { key: 'sữa', label: 'Sữa bò (Lactose)' },
-    { key: 'trứng', label: 'Trứng' },
-    { key: 'lạc', label: 'Đậu phộng' },
-    { key: 'đậu phộng', label: 'Đậu phộng' }
+    { key: 'tôm', labelVi: 'Hải sản / Tôm', labelEn: 'Seafood / Shrimp' },
+    { key: 'hải sản', labelVi: 'Hải sản', labelEn: 'Seafood' },
+    { key: 'sữa', labelVi: 'Sữa bò (Lactose)', labelEn: "Cow's milk (Lactose)" },
+    { key: 'trứng', labelVi: 'Trứng', labelEn: 'Egg' },
+    { key: 'lạc', labelVi: 'Đậu phộng', labelEn: 'Peanuts' },
+    { key: 'đậu phộng', labelVi: 'Đậu phộng', labelEn: 'Peanuts' },
   ];
 
   for (const item of allergenKeywords) {
     if (normalizedStudent.includes(item.key) && dishName.toLowerCase().includes(item.key)) {
-      return { hasAllergen: true, warningLabel: `Có ${item.label}` };
+      return {
+        hasAllergen: true,
+        warningLabel: isEn ? `Contains ${item.labelEn}` : `Có ${item.labelVi}`,
+      };
     }
   }
 
